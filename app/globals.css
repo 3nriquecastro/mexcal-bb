@@ -23,6 +23,14 @@ button { cursor: pointer; }
 /* Layout guardrails: keep dense inventory views readable without overlap. */
 .main-content { min-width: 0; flex: 1; }
 .topbar { position: relative; }
+
+/* The decorative chevron must never block the native select hit area. */
+.workspace-select,
+.store-filter { cursor: pointer; }
+.workspace-select > svg,
+.store-filter > svg { pointer-events: none; }
+.store-filter select { width: 100%; min-height: 24px; }
+.workspace-name select { min-height: 22px; }
 .content-wrap { min-width: 0; }
 .table-wrap { width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
 table { min-width: 680px; }
