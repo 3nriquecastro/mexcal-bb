@@ -92,7 +92,7 @@ table { min-width: 680px; }
 .settings-block-heading p, .settings-help p { margin: 5px 0 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
 .settings-block-heading svg { width: 18px; color: var(--olive); flex: 0 0 auto; }
 .settings-list { display: flex; flex-direction: column; gap: 8px; }
-.setting-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fbfcfa; font-size: 12px; }
+.setting-actions { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }.setting-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fbfcfa; font-size: 12px; }
 .setting-row > span { color: var(--muted-foreground); text-align: right; }
 .settings-help { display: flex; flex-direction: column; gap: 10px; }
 .settings-help h3 { margin: 0; font-size: 16px; }
