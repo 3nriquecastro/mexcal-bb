@@ -43,6 +43,12 @@ export default function Page() {
         event.preventDefault()
         document.querySelector<HTMLInputElement>('[aria-label="Buscar productos"]')?.focus()
       }
+      if (event.key === 'Escape') {
+        setMenuOpen(false)
+        setNotificationsOpen(false)
+        setModalOpen(false)
+        setProductModalOpen(false)
+      }
     }
     window.addEventListener('keydown', handleShortcut)
     return () => window.removeEventListener('keydown', handleShortcut)
