@@ -19,6 +19,13 @@ button { cursor: pointer; }
 .notification-popover { position: absolute; right: 52px; top: 58px; z-index: 5; width: 250px; display: flex; flex-direction: column; gap: 8px; padding: 14px; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 30px #1e29221f; font-size: 12px; }.notification-popover span { color: var(--muted-foreground); }.notification-popover button { border: 0; background: transparent; color: var(--olive); font-weight: 700; text-align: left; padding: 0; }.modal-backdrop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: #17201866; }.movement-modal { width: min(100%, 430px); display: flex; flex-direction: column; gap: 16px; padding: 24px; background: #fff; border-radius: 14px; box-shadow: 0 24px 60px #17201833; }.modal-header { display: flex; justify-content: space-between; gap: 16px; }.modal-header h2 { margin: 0; font-size: 20px; }.modal-header p { margin: 5px 0 0; color: var(--muted-foreground); font-size: 12px; }.movement-modal label { display: flex; flex-direction: column; gap: 7px; color: var(--muted-foreground); font-size: 12px; font-weight: 700; }.movement-modal select, .movement-modal input { width: 100%; border: 1px solid var(--border); border-radius: 7px; background: #fff; color: var(--foreground); padding: 10px; outline-color: var(--olive); }.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }.wide-panel { grid-column: 1 / -1; }.empty-panel { display: grid; place-items: center; min-height: 240px; text-align: center; }.empty-panel svg { width: 30px; color: var(--olive); }.empty-panel p { max-width: 380px; color: var(--muted-foreground); font-size: 13px; }
 @layer base { * { outline-color: #a8bb80; } }
 
+/* Shared interaction tokens and accessible focus treatment. */
+:root { --surface: #ffffff; --surface-subtle: #fbfcfa; --focus-ring: #758b50; --radius-sm: 7px; --radius-md: 10px; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid color-mix(in srgb, var(--focus-ring) 35%, transparent); outline-offset: 2px; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+input::placeholder { color: #9aa29c; }
+
+
 /* Selectores de sucursal: toda el área, incluida la flecha, debe abrir el menú nativo. */
 .workspace-select, .store-filter { position: relative; cursor: pointer; }
 .workspace-select select, .store-filter select { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-width: 0; opacity: 0; cursor: pointer; }
