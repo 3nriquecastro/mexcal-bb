@@ -1,39 +1,23 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import {
-  AlertTriangle,
-  ArrowDownLeft,
-  ArrowUpRight,
-  BarChart3,
-  Bell,
-  ChevronDown,
-  CircleHelp,
-  ClipboardList,
-  Command,
-  Factory,
-  LayoutDashboard,
-  Menu,
-  Package,
-  Plus,
-  Search,
-  Settings,
-  SlidersHorizontal,
-  Store,
-  Tags,
-  Users,
-  X,
+  AlertTriangle, ArrowDownLeft, ArrowUpRight, BarChart3, Bell, ChevronDown,
+  CircleHelp, ClipboardList, Factory, LayoutDashboard, Menu, Package, Plus,
+  Search, Settings, SlidersHorizontal, Store, Tags, Users, X,
 } from 'lucide-react'
 
-const products = [
+type Product = { name: string; sku: string; category: string; stock: number; min: number; value: string; status: string; tone: string; stores: string }
+type Movement = { title: string; detail: string; time: string; user: string; type: 'in' | 'out' }
+
+const initialProducts: Product[] = [
   { name: 'Mezcal Joven 750 ml', sku: 'MZJ-750-001', category: 'Mezcal', stock: 86, min: 24, value: '$48,160', status: 'Disponible', tone: 'green', stores: 'Ambas tiendas' },
   { name: 'Mezcal Reposado 750 ml', sku: 'MZR-750-002', category: 'Mezcal', stock: 18, min: 20, value: '$12,420', status: 'Stock bajo', tone: 'amber', stores: 'Roma Norte' },
   { name: 'Licor de Agave 375 ml', sku: 'LDA-375-004', category: 'Licores', stock: 42, min: 15, value: '$8,190', status: 'Disponible', tone: 'green', stores: 'Condesa' },
   { name: 'Sal de Gusano 100 g', sku: 'SG-100-008', category: 'Complementos', stock: 7, min: 12, value: '$1,260', status: 'Por reordenar', tone: 'red', stores: 'Roma Norte' },
   { name: 'Mezcal Pechuga 750 ml', sku: 'MZP-750-003', category: 'Ediciones especiales', stock: 12, min: 6, value: '$14,880', status: 'Disponible', tone: 'green', stores: 'Condesa' },
 ]
-
-const movements = [
+const initialMovements: Movement[] = [
   { title: 'Entrada de producción', detail: 'Mezcal Joven 750 ml · 24 unidades', time: 'Hoy, 10:42', user: 'AR', type: 'in' },
   { title: 'Salida de inventario', detail: 'Licor de Agave 375 ml · 6 unidades', time: 'Hoy, 09:18', user: 'MC', type: 'out' },
   { title: 'Entrada de producción', detail: 'Sal de Gusano 100 g · 18 unidades', time: 'Ayer, 16:05', user: 'AR', type: 'in' },
@@ -45,46 +29,37 @@ export default function Page() {
   const [store, setStore] = useState('Todas las tiendas')
   const [menuOpen, setMenuOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const filtered = products.filter((product) => product.name.toLowerCase().includes(search.toLowerCase()))
+  const [products, setProducts] = useState(initialProducts)
+  const [movements, setMovements] = useState(initialMovements)
+  const [modalOpen, setModalOpen] = useState(false)
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [form, setForm] = useState({ product: initialProducts[0].name, quantity: '1', type: 'Entrada' })
+  const navItems = [{ label: 'Resumen', icon: LayoutDashboard }, { label: 'Inventario', icon: Package }, { label: 'Movimientos', icon: ClipboardList }, { label: 'Producción', icon: Factory }, { label: 'Productos', icon: Tags }]
+  const filtered = useMemo(() => products.filter((p) => `${p.name} ${p.sku} ${p.category}`.toLowerCase().includes(search.toLowerCase()) && (store === 'Todas las tiendas' || p.stores === store || p.stores === 'Ambas tiendas')), [products, search, store])
+  const go = (label: string) => { setActive(label); setMenuOpen(false) }
+  const registerMovement = (event: FormEvent) => { event.preventDefault(); const quantity = Math.max(1, Number(form.quantity) || 1); const product = products.find((item) => item.name === form.product); if (!product) return; const change = form.type === 'Entrada' ? quantity : -quantity; setProducts((items) => items.map((item) => item.name === product.name ? { ...item, stock: Math.max(0, item.stock + change), status: item.stock + change < item.min ? 'Stock bajo' : 'Disponible', tone: item.stock + change < item.min ? 'amber' : 'green' } : item)); setMovements((items) => [{ title: form.type === 'Entrada' ? 'Entrada de inventario' : 'Salida de inventario', detail: `${product.name} · ${quantity} unidades`, time: 'Justo ahora', user: 'AR', type: form.type === 'Entrada' ? 'in' : 'out' }, ...items]); setModalOpen(false); setForm({ ...form, quantity: '1' }) }
 
-  const navItems = [
-    { label: 'Resumen', icon: LayoutDashboard },
-    { label: 'Inventario', icon: Package },
-    { label: 'Movimientos', icon: ClipboardList },
-    { label: 'Producción', icon: Factory },
-    { label: 'Productos', icon: Tags },
-  ]
-
-  return (
-    <div className="app-shell">
-      <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
-        <div className="brand"><div className="brand-mark">M</div><div><strong>mexcal</strong><span>gestión de inventario</span></div><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú"><X /></button></div>
-        <div className="workspace-label">ESPACIO DE TRABAJO</div>
-        <button className="workspace-select"><span className="workspace-avatar">M</span><span className="workspace-name">Mexcal · Operaciones</span><ChevronDown /></button>
-        <nav className="nav-list" aria-label="Navegación principal">
-          {navItems.map(({ label, icon: Icon }) => <button key={label} onClick={() => { setActive(label); setMenuOpen(false) }} className={`nav-item ${active === label ? 'active' : ''}`}><Icon />{label}{label === 'Inventario' && <span className="nav-count">2</span>}</button>)}
-        </nav>
-        <div className="sidebar-section"><div className="workspace-label">GESTIÓN</div><button className="nav-item"><Users />Usuarios</button><button className="nav-item"><Settings />Configuración</button></div>
-        <div className="sidebar-bottom"><div className="help-card"><CircleHelp /><div><strong>¿Necesitas ayuda?</strong><span>Consulta el centro de soporte</span></div></div><div className="profile"><div className="avatar">AR</div><div className="profile-text"><strong>Alberto Ruiz</strong><span>Administrador</span></div><ChevronDown /></div></div>
-      </aside>
-
-      <main className="main-content">
-        <header className="topbar"><button className="icon-button menu-toggle" onClick={() => setMenuOpen(true)} aria-label="Abrir menú"><Menu /></button><div className="breadcrumbs"><span>Mexcal</span><span>/</span><strong>{active}</strong></div><div className="top-actions"><div className="search-wrap"><Search /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar productos..." aria-label="Buscar productos" /><kbd>⌘ K</kbd></div><button className="icon-button notification" aria-label="Notificaciones"><Bell /><i /></button><div className="top-avatar">AR</div></div></header>
-        <div className="content-wrap">
-          <div className="page-heading"><div><p className="eyebrow">MIÉRCOLES, 12 DE JUNIO DE 2024</p><h1>Buenos días, Alberto <span>✦</span></h1><p className="heading-subtitle">Aquí tienes el estado de tu inventario al día.</p></div><button className="primary-button"><Plus /> Registrar movimiento</button></div>
-          <div className="filters"><button className="store-filter" onClick={() => setStore(store === 'Todas las tiendas' ? 'Roma Norte' : store === 'Roma Norte' ? 'Condesa' : 'Todas las tiendas')}><Store />{store}<ChevronDown /></button><span className="sync-label"><i /> Actualizado hace 5 min</span><button className="filter-button"><SlidersHorizontal /> Más filtros</button></div>
-
-          <section className="stats-grid" aria-label="Resumen de inventario"><StatCard icon={<Package />} label="Productos en inventario" value="163" change="+8.4%" note="vs. mes anterior" tone="olive"/><StatCard icon={<AlertTriangle />} label="Alertas de stock" value="2" change="Requieren atención" note="productos por debajo del mínimo" tone="amber" alert/><StatCard icon={<BarChart3 />} label="Valor del inventario" value="$84,910" change="+12.6%" note="vs. mes anterior" tone="copper"/><StatCard icon={<Store />} label="Tiendas activas" value="2" change="100%" note="operativas" tone="blue"/></section>
-
-          <div className="dashboard-grid"><section className="panel inventory-panel"><div className="panel-header"><div><h2>Inventario actual</h2><p>Productos con mayor movimiento y alertas recientes</p></div><button className="text-button" onClick={() => setActive('Inventario')}>Ver inventario completo <ArrowUpRight /></button></div><div className="table-wrap"><table><thead><tr><th>Producto</th><th>Existencias</th><th>Valor total</th><th>Estado</th></tr></thead><tbody>{filtered.map((product) => <tr key={product.sku}><td><div className="product-cell"><div className={`product-icon ${product.tone}`}><Package /></div><div><strong>{product.name}</strong><span>{product.sku} · {product.category}</span></div></div></td><td><strong>{product.stock} <small>uds.</small></strong><span className="store-text">{product.stores}</span></td><td className="value-cell">{product.value}</td><td><span className={`status ${product.tone}`}><i />{product.status}</span></td></tr>)}</tbody></table></div></section><section className="panel movement-panel"><div className="panel-header"><div><h2>Actividad reciente</h2><p>Últimos movimientos registrados</p></div><button className="icon-button"><SlidersHorizontal /></button></div><div className="movement-list">{movements.map((movement, index) => <div className="movement" key={index}><div className={`movement-icon ${movement.type}`}>{movement.type === 'in' ? <ArrowDownLeft /> : <ArrowUpRight />}</div><div className="movement-info"><strong>{movement.title}</strong><span>{movement.detail}</span><small>{movement.time}</small></div><div className="movement-user">{movement.user}</div></div>)}</div><button className="full-link" onClick={() => setActive('Movimientos')}>Ver todos los movimientos <ArrowUpRight /></button></section></div>
-
-          <section className="insight-banner"><div className="insight-icon"><AlertTriangle /></div><div><strong>Hay 2 productos que necesitan tu atención</strong><p>El stock de Mezcal Reposado y Sal de Gusano está por debajo del mínimo establecido.</p></div><button className="outline-button" onClick={() => setActive('Inventario')}>Revisar alertas <ArrowUpRight /></button></section>
-        </div>
-      </main>
-    </div>
-  )
+  return <div className="app-shell">
+    <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
+      <div className="brand"><div className="brand-mark">M</div><div><strong>mexcal</strong><span>gestión de inventario</span></div><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú"><X /></button></div>
+      <div className="workspace-label">ESPACIO DE TRABAJO</div><button className="workspace-select" onClick={() => setStore(store === 'Todas las tiendas' ? 'Roma Norte' : store === 'Roma Norte' ? 'Condesa' : 'Todas las tiendas')}><span className="workspace-avatar">M</span><span className="workspace-name">Mexcal · Operaciones</span><ChevronDown /></button>
+      <nav className="nav-list" aria-label="Navegación principal">{navItems.map(({ label, icon: Icon }) => <button key={label} onClick={() => go(label)} className={`nav-item ${active === label ? 'active' : ''}`}><Icon />{label}{label === 'Inventario' && <span className="nav-count">{products.filter((p) => p.stock < p.min).length}</span>}</button>)}</nav>
+      <div className="sidebar-section"><div className="workspace-label">GESTIÓN</div><button className="nav-item" onClick={() => go('Usuarios')}><Users />Usuarios</button><button className="nav-item" onClick={() => go('Configuración')}><Settings />Configuración</button></div>
+      <div className="sidebar-bottom"><button className="help-card" onClick={() => alert('Centro de soporte: escribe a soporte@mexcal.local')}><CircleHelp /><div><strong>¿Necesitas ayuda?</strong><span>Consulta el centro de soporte</span></div></button><div className="profile"><div className="avatar">AR</div><div className="profile-text"><strong>Alberto Ruiz</strong><span>Administrador</span></div><ChevronDown /></div></div>
+    </aside>
+    <main className="main-content"><header className="topbar"><button className="icon-button menu-toggle" onClick={() => setMenuOpen(true)} aria-label="Abrir menú"><Menu /></button><div className="breadcrumbs"><span>Mexcal</span><span>/</span><strong>{active}</strong></div><div className="top-actions"><div className="search-wrap"><Search /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar productos..." aria-label="Buscar productos" /><kbd>⌘ K</kbd></div><button className="icon-button notification" onClick={() => setNotificationsOpen(!notificationsOpen)} aria-label="Notificaciones"><Bell /><i /></button>{notificationsOpen && <div className="notification-popover"><strong>Notificaciones</strong><span>{products.filter((p) => p.stock < p.min).length} productos requieren atención.</span><button onClick={() => { go('Inventario'); setNotificationsOpen(false) }}>Ver alertas</button></div>}<div className="top-avatar">AR</div></div></header>
+      <div className="content-wrap"><div className="page-heading"><div><p className="eyebrow">MIÉRCOLES, 12 DE JUNIO DE 2024</p><h1>{active === 'Resumen' ? 'Buenos días, Alberto' : active}<span>✦</span></h1><p className="heading-subtitle">{active === 'Resumen' ? 'Aquí tienes el estado de tu inventario al día.' : 'Administra la operación de Mexcal desde un solo lugar.'}</p></div>{['Resumen', 'Inventario', 'Movimientos', 'Producción'].includes(active) && <button className="primary-button" onClick={() => setModalOpen(true)}><Plus /> Registrar movimiento</button>}</div>
+        <div className="filters"><button className="store-filter" onClick={() => setStore(store === 'Todas las tiendas' ? 'Roma Norte' : store === 'Roma Norte' ? 'Condesa' : 'Todas las tiendas')}><Store />{store}<ChevronDown /></button><span className="sync-label"><i /> Actualizado ahora</span><button className="filter-button" onClick={() => setSearch('')}><SlidersHorizontal /> Limpiar búsqueda</button></div>
+        {active === 'Resumen' ? <Dashboard products={filtered} movements={movements} go={go} /> : <SectionView active={active} products={filtered} movements={movements} onAdd={() => setModalOpen(true)} />}
+      </div></main>
+    {modalOpen && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setModalOpen(false)}><form className="movement-modal" onSubmit={registerMovement}><div className="modal-header"><div><h2>Registrar movimiento</h2><p>Actualiza las existencias sin salir del panel.</p></div><button type="button" className="icon-button" onClick={() => setModalOpen(false)} aria-label="Cerrar"><X /></button></div><label>Producto<select value={form.product} onChange={(e) => setForm({ ...form, product: e.target.value })}>{products.map((p) => <option key={p.sku}>{p.name}</option>)}</select></label><label>Tipo<select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}><option>Entrada</option><option>Salida</option></select></label><label>Cantidad<input type="number" min="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} required /></label><div className="modal-actions"><button type="button" className="outline-button" onClick={() => setModalOpen(false)}>Cancelar</button><button className="primary-button" type="submit">Guardar movimiento</button></div></form></div>}
+  </div>
 }
 
-function StatCard({ icon, label, value, change, note, tone, alert = false }: { icon: React.ReactNode; label: string; value: string; change: string; note: string; tone: string; alert?: boolean }) {
-  return <div className="stat-card"><div className={`stat-icon ${tone}`}>{icon}</div><div className="stat-label">{label}</div><div className="stat-value">{value}</div><div className={`stat-change ${alert ? 'warning' : ''}`}>{!alert && <ArrowUpRight />}{change}</div><div className="stat-note">{note}</div></div>
-}
+function Dashboard({ products, movements, go }: { products: Product[]; movements: Movement[]; go: (label: string) => void }) { return <><section className="stats-grid" aria-label="Resumen de inventario"><StatCard icon={<Package />} label="Productos en inventario" value="163" change="+8.4%" note="vs. mes anterior" tone="olive" /><StatCard icon={<AlertTriangle />} label="Alertas de stock" value={String(products.filter((p) => p.stock < p.min).length)} change="Requieren atención" note="productos por debajo del mínimo" tone="amber" alert /><StatCard icon={<BarChart3 />} label="Valor del inventario" value="$84,910" change="+12.6%" note="vs. mes anterior" tone="copper" /><StatCard icon={<Store />} label="Tiendas activas" value="2" change="100%" note="operativas" tone="blue" /></section><div className="dashboard-grid"><InventoryPanel products={products} go={go} /><MovementPanel movements={movements} go={go} /></div><section className="insight-banner"><div className="insight-icon"><AlertTriangle /></div><div><strong>Hay {products.filter((p) => p.stock < p.min).length} productos que necesitan tu atención</strong><p>Revisa los productos por debajo del mínimo establecido.</p></div><button className="outline-button" onClick={() => go('Inventario')}>Revisar alertas <ArrowUpRight /></button></section></> }
+function InventoryPanel({ products, go }: { products: Product[]; go: (label: string) => void }) { return <section className="panel inventory-panel"><div className="panel-header"><div><h2>Inventario actual</h2><p>Productos con mayor movimiento y alertas recientes</p></div><button className="text-button" onClick={() => go('Inventario')}>Ver inventario completo <ArrowUpRight /></button></div><ProductTable products={products} /></section> }
+function ProductTable({ products }: { products: Product[] }) { return <div className="table-wrap"><table><thead><tr><th>Producto</th><th>Existencias</th><th>Valor total</th><th>Estado</th></tr></thead><tbody>{products.map((product) => <tr key={product.sku}><td><div className="product-cell"><div className={`product-icon ${product.tone}`}><Package /></div><div><strong>{product.name}</strong><span>{product.sku} · {product.category}</span></div></div></td><td><strong>{product.stock} <small>uds.</small></strong><span className="store-text">{product.stores}</span></td><td className="value-cell">{product.value}</td><td><span className={`status ${product.tone}`}><i />{product.status}</span></td></tr>)}</tbody></table></div> }
+function MovementPanel({ movements, go }: { movements: Movement[]; go: (label: string) => void }) { return <section className="panel movement-panel"><div className="panel-header"><div><h2>Actividad reciente</h2><p>Últimos movimientos registrados</p></div><button className="icon-button"><SlidersHorizontal /></button></div><div className="movement-list">{movements.slice(0, 4).map((movement, index) => <div className="movement" key={`${movement.time}-${index}`}><div className={`movement-icon ${movement.type}`}>{movement.type === 'in' ? <ArrowDownLeft /> : <ArrowUpRight />}</div><div className="movement-info"><strong>{movement.title}</strong><span>{movement.detail}</span><small>{movement.time}</small></div><div className="movement-user">{movement.user}</div></div>)}</div><button className="full-link" onClick={() => go('Movimientos')}>Ver todos los movimientos <ArrowUpRight /></button></section> }
+function SectionView({ active, products, movements, onAdd }: { active: string; products: Product[]; movements: Movement[]; onAdd: () => void }) { if (active === 'Inventario' || active === 'Productos') return <section className="panel inventory-panel"><div className="panel-header"><div><h2>{active}</h2><p>{products.length} productos visibles en el inventario local.</p></div><button className="primary-button" onClick={onAdd}><Plus /> Nuevo movimiento</button></div><ProductTable products={products} /></section>; if (active === 'Movimientos' || active === 'Producción') return <section className="panel movement-panel wide-panel"><div className="panel-header"><div><h2>{active}</h2><p>Registro operativo actualizado en esta sesión.</p></div><button className="primary-button" onClick={onAdd}><Plus /> Registrar</button></div><div className="movement-list">{movements.map((movement, index) => <div className="movement" key={`${movement.time}-${index}`}><div className={`movement-icon ${movement.type}`}>{movement.type === 'in' ? <ArrowDownLeft /> : <ArrowUpRight />}</div><div className="movement-info"><strong>{movement.title}</strong><span>{movement.detail}</span><small>{movement.time}</small></div><div className="movement-user">{movement.user}</div></div>)}</div></section>; return <section className="panel empty-panel"><Settings /><h2>{active}</h2><p>Esta sección está preparada para conectar con usuarios y configuración en una siguiente etapa.</p></section> }
+function StatCard({ icon, label, value, change, note, tone, alert = false }: { icon: React.ReactNode; label: string; value: string; change: string; note: string; tone: string; alert?: boolean }) { return <div className="stat-card"><div className={`stat-icon ${tone}`}>{icon}</div><div className="stat-label">{label}</div><div className="stat-value">{value}</div><div className={`stat-change ${alert ? 'warning' : ''}`}>{!alert && <ArrowUpRight />}{change}</div><div className="stat-note">{note}</div></div> }
+
