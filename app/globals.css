@@ -36,7 +36,7 @@ button { cursor: pointer; }
 .workspace-select > svg,
 .store-filter > svg { pointer-events: none; }
 .store-filter select { width: 100%; min-height: 24px; }
-.workspace-name select { min-height: 22px; }
+.workspace-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; }.active-store-name { color: #dfe9ce; font-size: 11px; font-weight: 700; line-height: 1.2; }.workspace-name select { min-height: 22px; }
 .content-wrap { min-width: 0; }
 .table-wrap { width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
 table { min-width: 680px; }
