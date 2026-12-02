@@ -135,9 +135,9 @@ table { min-width: 680px; }
 .user-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 11px; min-height: 58px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 9px; background: #fbfcfa; }
 .user-row > div:nth-child(2) { min-width: 0; }.user-row > div:nth-child(2) strong, .user-row > div:nth-child(2) span { display: block; }.user-row > div:nth-child(2) span { margin-top: 3px; color: var(--muted-foreground); font-size: 11px; }.user-row .avatar { width: 34px; height: 34px; background: #ead5c2; color: #81583e; font-size: 11px; }.user-row .text-button { padding: 6px 2px; font-size: 11px; }.user-note { display: flex; align-items: center; gap: 9px; padding: 12px; border: 1px solid #dfe8d3; border-radius: 9px; background: #f5f8f1; color: #60724c; font-size: 11px; line-height: 1.4; }.user-note svg { width: 16px; flex: 0 0 auto; }
 
-/* Movement labels were retired: keep the movement form focused on the operation and user mentions. */
-.movement-modal > fieldset.tag-field:first-of-type { display: none; }
-.settings-panel > .settings-block:nth-child(3) { display: none; }
+.prototype-notice { margin-bottom: 20px; padding: 12px 14px; border: 1px solid #d5c6a6; border-radius: 8px; background: #fff8e8; color: #5b4824; font-size: 12px; line-height: 1.5; }
+@media (max-width: 760px) { .sidebar.sidebar-open { display: flex; } }
+@media (max-width: 650px) { .modal-actions .outline-button { margin-left: 0; } }
 @media (max-width: 520px) { .user-create-form { align-items: stretch; } .user-row { grid-template-columns: 34px minmax(0, 1fr); } .user-row .text-button { grid-column: 2; justify-self: start; } }
 
 /* Shared page rhythm: one predictable gutter between headings, filters, and frames. */
