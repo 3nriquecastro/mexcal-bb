@@ -57,7 +57,7 @@ export function LoginForm() {
           {error}
         </p>
       )}
-      <button className="primary-button login-submit" type="submit" disabled={loading}>
+      <button className="button button-block" type="submit" disabled={loading}>
         {loading ? 'Entrando…' : 'Iniciar sesión'}
       </button>
     </form>

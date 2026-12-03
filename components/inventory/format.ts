@@ -17,25 +17,12 @@ export function formatMovementTime(iso: string) {
   return `${date.format(value)}, ${time.format(value)}`
 }
 
-export function initials(text: string) {
-  const base = text.includes('@') ? text.split('@')[0].replace(/[._-]+/g, ' ') : text
-  return (
-    base
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((part) => part[0])
-      .join('')
-      .slice(0, 2)
-      .toUpperCase() || '?'
-  )
-}
-
 export const movementMeta = (type: MovementType) => MOVEMENT_TYPES.find((item) => item.value === type) ?? MOVEMENT_TYPES[0]
 
 export function productStatus(product: Pick<Product, 'stock' | 'min_stock'>) {
-  if (product.stock <= 0) return { label: 'Agotado', tone: 'red' }
-  if (product.stock < product.min_stock) return { label: 'Stock bajo', tone: 'amber' }
-  return { label: 'Disponible', tone: 'green' }
+  if (product.stock <= 0) return { label: 'Agotado', tone: 'out' }
+  if (product.stock < product.min_stock) return { label: 'Stock bajo', tone: 'low' }
+  return { label: 'Disponible', tone: 'ok' }
 }
 
 export const isLowStock = (product: Product) => product.stock < product.min_stock

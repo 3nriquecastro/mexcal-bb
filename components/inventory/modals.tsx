@@ -50,20 +50,17 @@ function Dialog({ titleId, onClose, onSubmit, children }: { titleId: string; onC
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <form ref={ref} className="movement-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={onSubmit}>
+      <form ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={onSubmit}>
         {children}
       </form>
     </div>
   )
 }
 
-function DialogHeader({ id, title, subtitle, onClose }: { id: string; title: string; subtitle: string; onClose: () => void }) {
+function DialogHeader({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
   return (
     <div className="modal-header">
-      <div>
-        <h2 id={id}>{title}</h2>
-        <p>{subtitle}</p>
-      </div>
+      <h2 id={id}>{title}</h2>
       <button type="button" className="icon-button" onClick={onClose} aria-label="Cerrar">
         <X />
       </button>
@@ -121,7 +118,7 @@ export function MovementModal({
 
   return (
     <Dialog titleId="movement-dialog-title" onClose={onClose} onSubmit={submit}>
-      <DialogHeader id="movement-dialog-title" title="Registrar movimiento" subtitle="Actualiza las existencias sin salir del panel." onClose={onClose} />
+      <DialogHeader id="movement-dialog-title" title="Registrar movimiento" onClose={onClose} />
       <label>
         Sucursal
         <select value={storeId} onChange={(event) => changeStore(event.target.value)} required>
@@ -176,10 +173,10 @@ export function MovementModal({
       )}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
-        <button type="button" className="outline-button" onClick={onClose}>
+        <button type="button" className="button button-secondary" onClick={onClose}>
           Cancelar
         </button>
-        <button className="primary-button" type="submit" disabled={saving || !product}>
+        <button className="button" type="submit" disabled={saving || !product}>
           {saving ? 'Guardando…' : 'Guardar movimiento'}
         </button>
       </div>
@@ -238,7 +235,7 @@ export function ProductModal({
 
   return (
     <Dialog titleId="product-dialog-title" onClose={onClose} onSubmit={submit}>
-      <DialogHeader id="product-dialog-title" title={product ? 'Editar producto' : 'Añadir producto'} subtitle="Datos del producto en el catálogo de la sucursal." onClose={onClose} />
+      <DialogHeader id="product-dialog-title" title={product ? 'Editar producto' : 'Añadir producto'} onClose={onClose} />
       <label>
         Nombre del producto
         <input value={form.name} onChange={set('name')} placeholder="Ej. Mezcal Espadín 750 ml" required />
@@ -283,10 +280,10 @@ export function ProductModal({
       </label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
-        <button type="button" className="outline-button" onClick={onClose}>
+        <button type="button" className="button button-secondary" onClick={onClose}>
           Cancelar
         </button>
-        <button className="primary-button" type="submit" disabled={saving || !stores.length}>
+        <button className="button" type="submit" disabled={saving || !stores.length}>
           {saving ? 'Guardando…' : 'Guardar producto'}
         </button>
       </div>
