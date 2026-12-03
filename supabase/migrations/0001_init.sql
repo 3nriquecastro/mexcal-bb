@@ -185,6 +185,17 @@ revoke execute on function public.register_movement(uuid, text, integer, text, t
 grant execute on function public.register_movement(uuid, text, integer, text, text[]) to authenticated;
 
 -- ---------------------------------------------------------------------------
+-- Permisos de la API. Los proyectos nuevos de Supabase no exponen
+-- automáticamente las tablas creadas por SQL, así que se conceden aquí.
+-- RLS (abajo) decide después qué filas puede ver o cambiar cada rol.
+-- ---------------------------------------------------------------------------
+
+grant usage on schema public to authenticated;
+grant select on public.profiles, public.stores, public.products, public.tags, public.movements to authenticated;
+grant insert, update, delete on public.stores, public.products, public.tags to authenticated;
+grant execute on function public.is_admin() to authenticated;
+
+-- ---------------------------------------------------------------------------
 -- Row Level Security
 --   Lectura: cualquier usuario autenticado con perfil.
 --   Escritura de catálogo: solo admin.
