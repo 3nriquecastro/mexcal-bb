@@ -7,7 +7,7 @@ export function SetupNotice() {
           Mexcal
         </h1>
         <div className="form-error" role="alert">
-          <p style={{ margin: 0 }}>
+          <p>
             Falta configurar la conexión con Supabase. Añade las variables <code>NEXT_PUBLIC_SUPABASE_URL</code> y{' '}
             <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> y vuelve a desplegar.
           </p>

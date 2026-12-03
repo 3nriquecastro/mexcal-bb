@@ -10,7 +10,7 @@ export default function Error({ reset }: { error: Error & { digest?: string }; r
         <p className="form-error" role="alert">
           Ocurrió un error al cargar la página. Inténtalo de nuevo; si continúa, revisa la configuración de Supabase.
         </p>
-        <button className="primary-button login-submit" onClick={reset}>
+        <button className="button button-block" onClick={reset}>
           Reintentar
         </button>
       </section>
