@@ -5,8 +5,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { X } from 'lucide-react'
 import { registerMovement, upsertRow } from './data'
 import {
-  ALL_STORES, CATEGORIES, MOVEMENT_TYPES,
-  type MovementType, type Product, type Store, type Tag,
+  ALL_STORES, MOVEMENT_TYPES,
+  type Category, type MovementType, type Product, type Store, type Tag,
 } from './types'
 
 /** Ejecuta una mutación y recarga los datos. Devuelve el mensaje de error o null. */
@@ -185,20 +185,20 @@ export function MovementModal({
 }
 
 export function ProductModal({
-  product, defaultCategory, defaultStore, stores, supabase, mutate, onClose,
+  product, defaultCategory, defaultStore, stores, categories, supabase, mutate, onClose,
 }: {
   product: Product | null
   defaultCategory?: string
   defaultStore?: string
   stores: Store[]
+  categories: Category[]
   supabase: SupabaseClient
   mutate: Mutate
   onClose: () => void
 }) {
   const [form, setForm] = useState({
     name: product?.name ?? '',
-    sku: product?.sku ?? '',
-    category: product?.category ?? defaultCategory ?? CATEGORIES[0],
+    category: product?.category_id ?? defaultCategory ?? categories[0]?.id ?? '',
     stock: String(product?.stock ?? 0),
     min: String(product?.min_stock ?? 0),
     price: String(product?.unit_price ?? 0),
@@ -211,17 +211,17 @@ export function ProductModal({
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const name = form.name.trim()
-    const sku = form.sku.trim().toUpperCase()
     const stock = Number(form.stock)
     const min = Number(form.min)
     const price = Number(form.price)
-    if (!name || !sku) return setError('El nombre y el SKU son obligatorios.')
+    if (!name) return setError('El nombre es obligatorio.')
+    if (!categories.some((item) => item.id === form.category)) return setError('Selecciona una categoría.')
     if (!stores.some((item) => item.id === form.store)) return setError('Selecciona una sucursal válida.')
     if (!Number.isInteger(stock) || stock < 0 || !Number.isInteger(min) || min < 0) return setError('Existencias y mínimo deben ser enteros no negativos.')
     if (!Number.isFinite(price) || price < 0) return setError('El precio unitario debe ser un número no negativo.')
     setError(null)
     setSaving(true)
-    const values: Record<string, unknown> = { name, sku, category: form.category, min_stock: min, unit_price: price, store_id: form.store }
+    const values: Record<string, unknown> = { name, category_id: form.category, min_stock: min, unit_price: price, store_id: form.store }
     // Las existencias de un producto existente solo cambian mediante movimientos (queda historial).
     if (!product) values.stock = stock
     const failure = await mutate(() => upsertRow(supabase, 'products', values, product?.id), false)
@@ -230,27 +230,24 @@ export function ProductModal({
     else onClose()
   }
 
-  const categories: string[] = [...CATEGORIES]
-  if (product && !categories.includes(product.category)) categories.push(product.category)
-
   return (
     <Dialog titleId="product-dialog-title" onClose={onClose} onSubmit={submit}>
       <DialogHeader id="product-dialog-title" title={product ? 'Editar producto' : 'Añadir producto'} onClose={onClose} />
       <label>
         Nombre del producto
-        <input value={form.name} onChange={set('name')} placeholder="Ej. Mezcal Espadín 750 ml" required />
-      </label>
-      <label>
-        SKU
-        <input value={form.sku} onChange={set('sku')} placeholder="Ej. MZE-750-009" required />
+        <input value={form.name} onChange={set('name')} placeholder="Ej. Tortillas de maíz" required />
       </label>
       <label>
         Categoría
-        <select value={form.category} onChange={set('category')}>
+        <select value={form.category} onChange={set('category')} required>
+          {!form.category && <option value="">Selecciona una categoría</option>}
           {categories.map((category) => (
-            <option key={category}>{category}</option>
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
           ))}
         </select>
+        {!categories.length && <small className="field-hint">Primero crea una categoría en Configuración.</small>}
       </label>
       <label>
         Sucursal
@@ -283,7 +280,7 @@ export function ProductModal({
         <button type="button" className="button button-secondary" onClick={onClose}>
           Cancelar
         </button>
-        <button className="button" type="submit" disabled={saving || !stores.length}>
+        <button className="button" type="submit" disabled={saving || !stores.length || !categories.length}>
           {saving ? 'Guardando…' : 'Guardar producto'}
         </button>
       </div>

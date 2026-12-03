@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { InventoryData, Movement, MovementType, Product, Store, Tag } from './types'
+import type { Category, InventoryData, Movement, MovementType, Product, Store, Tag } from './types'
 
 const MOVEMENTS_LIMIT = 1000
 
@@ -10,13 +10,14 @@ function check<T>(result: { data: T | null; error: { message: string } | null })
 
 export function translateError(message: string) {
   if (/duplicate key value/i.test(message)) {
-    if (/sku/i.test(message)) return 'Ya existe un producto con ese SKU.'
+    if (/categories/i.test(message)) return 'Ya existe una categoría con ese nombre.'
     if (/stores/i.test(message)) return 'Ya existe una sucursal con ese nombre.'
     if (/tags/i.test(message)) return 'Esa etiqueta ya existe.'
     return 'Ese registro ya existe.'
   }
   if (/violates foreign key constraint/i.test(message)) {
     if (/stores/i.test(message) || /store_id/i.test(message)) return 'No se puede eliminar una sucursal que tiene productos o movimientos. Reasígnalos primero.'
+    if (/categor/i.test(message)) return 'No se puede eliminar una categoría que tiene productos. Cámbialos de categoría primero.'
     return 'El registro está en uso y no se puede eliminar.'
   }
   if (/row-level security|permission denied/i.test(message)) return 'Tu usuario no tiene permiso para esta acción.'
@@ -25,25 +26,27 @@ export function translateError(message: string) {
 }
 
 export async function loadInventory(supabase: SupabaseClient): Promise<InventoryData> {
-  const [stores, products, movements, tags] = await Promise.all([
+  const [stores, products, movements, tags, categories] = await Promise.all([
     supabase.from('stores').select('id, name').order('name'),
-    supabase.from('products').select('id, name, sku, category, stock, min_stock, unit_price, store_id').order('name'),
+    supabase.from('products').select('id, name, category_id, stock, min_stock, unit_price, store_id').order('name'),
     supabase
       .from('movements')
       .select('id, product_id, store_id, type, quantity, comment, tags, created_by_email, created_at')
       .order('created_at', { ascending: false })
       .limit(MOVEMENTS_LIMIT),
     supabase.from('tags').select('id, name').order('name'),
+    supabase.from('categories').select('id, name, is_production').order('name'),
   ])
   return {
     stores: check<Store[]>(stores),
     products: check<Product[]>(products).map((product) => ({ ...product, unit_price: Number(product.unit_price) })),
     movements: check<Movement[]>(movements),
     tags: check<Tag[]>(tags),
+    categories: check<Category[]>(categories),
   }
 }
 
-type Table = 'stores' | 'tags' | 'products'
+type Table = 'stores' | 'tags' | 'products' | 'categories'
 
 export async function upsertRow(supabase: SupabaseClient, table: Table, values: Record<string, unknown>, id?: string | null) {
   const query = id ? supabase.from(table).update(values).eq('id', id) : supabase.from(table).insert(values)
