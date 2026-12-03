@@ -1,11 +1,14 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { getSupabaseEnv } from './env'
+import { readSupabaseEnv } from './env'
 
 /** Refresca la sesión de Supabase y protege las rutas privadas. */
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request })
-  const { url, anonKey } = getSupabaseEnv()
+  const env = readSupabaseEnv()
+  // Sin configuración no se puede comprobar la sesión: la página mostrará el aviso.
+  if (!env) return response
+  const { url, anonKey } = env
 
   const supabase = createServerClient(url, anonKey, {
     cookies: {
