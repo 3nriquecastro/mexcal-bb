@@ -7,13 +7,14 @@ import {
   formatCurrency, formatMovementTime, isLowStock, movementDetail, movementMeta, productStatus, toDateInput,
 } from './format'
 import type { Mutate } from './modals'
-import type { Movement, Product, Store, Tag } from './types'
+import type { Category, Movement, Product, Store, Tag } from './types'
 
 type CommonProps = {
   products: Product[]
   movements: Movement[]
   productsById: Map<string, Product>
   storeNames: Map<string, string>
+  categoryNames: Map<string, string>
 }
 
 type ProductActions = {
@@ -26,7 +27,7 @@ const inventoryValue = (products: Product[]) => products.reduce((total, product)
 
 /* Resumen ------------------------------------------------------------ */
 
-export function Dashboard({ products, movements, productsById, storeNames, go }: CommonProps & { go: (section: 'Inventario' | 'Movimientos') => void }) {
+export function Dashboard({ products, movements, productsById, storeNames, categoryNames, go }: CommonProps & { go: (section: 'Inventario' | 'Movimientos') => void }) {
   const lowStock = products.filter(isLowStock)
   const outOfStock = products.filter((product) => product.stock <= 0).length
 
@@ -43,7 +44,7 @@ export function Dashboard({ products, movements, productsById, storeNames, go }:
         <section className="panel">
           <PanelHeader title="Stock bajo" action={<button className="link-button" onClick={() => go('Inventario')}>Ver inventario</button>} />
           {lowStock.length ? (
-            <ProductTable products={lowStock} storeNames={storeNames} />
+            <ProductTable products={lowStock} storeNames={storeNames} categoryNames={categoryNames} />
           ) : (
             <Empty text="Todos los productos están por encima de su mínimo." />
           )}
@@ -85,7 +86,7 @@ function Empty({ text }: { text: string }) {
 
 /* Tablas y listas ---------------------------------------------------- */
 
-function ProductTable({ products, storeNames, onEdit, onDelete }: { products: Product[]; storeNames: Map<string, string> } & ProductActions) {
+function ProductTable({ products, storeNames, categoryNames, onEdit, onDelete }: { products: Product[]; storeNames: Map<string, string>; categoryNames: Map<string, string> } & ProductActions) {
   if (!products.length) return <Empty text="No hay productos que coincidan con la sucursal o la búsqueda." />
   return (
     <div className="table-wrap">
@@ -108,9 +109,7 @@ function ProductTable({ products, storeNames, onEdit, onDelete }: { products: Pr
               <tr key={product.id}>
                 <td>
                   <strong>{product.name}</strong>
-                  <span className="muted">
-                    {product.sku} · {product.category}
-                  </span>
+                  <span className="muted">{categoryNames.get(product.category_id ?? '') ?? 'Sin categoría'}</span>
                 </td>
                 <td>{storeNames.get(product.store_id) ?? '—'}</td>
                 <td className="num">{product.stock}</td>
@@ -140,7 +139,7 @@ function ProductTable({ products, storeNames, onEdit, onDelete }: { products: Pr
   )
 }
 
-function MovementList({ movements, productsById, storeNames }: Omit<CommonProps, 'products'>) {
+function MovementList({ movements, productsById, storeNames }: Pick<CommonProps, 'movements' | 'productsById' | 'storeNames'>) {
   if (!movements.length) return <Empty text="Aún no hay movimientos registrados." />
   return (
     <ul className="movement-list">
@@ -169,11 +168,11 @@ function MovementList({ movements, productsById, storeNames }: Omit<CommonProps,
 
 /* Inventario / Productos / Producción / Movimientos ------------------- */
 
-export function ProductsView({ products, storeNames, title, onEdit, onDelete }: CommonProps & ProductActions & { title: string }) {
+export function ProductsView({ products, storeNames, categoryNames, title, onEdit, onDelete }: CommonProps & ProductActions & { title: string }) {
   return (
     <section className="panel">
       <PanelHeader title={title} subtitle={`${products.length} productos`} />
-      <ProductTable products={products} storeNames={storeNames} onEdit={onEdit} onDelete={onDelete} />
+      <ProductTable products={products} storeNames={storeNames} categoryNames={categoryNames} onEdit={onEdit} onDelete={onDelete} />
     </section>
   )
 }
@@ -368,9 +367,88 @@ function EditableList<T extends { id: string; name: string }>({
   )
 }
 
-export function SettingsView({ stores, tags, supabase, mutate }: { stores: Store[]; tags: Tag[]; supabase: SupabaseClient; mutate: Mutate }) {
+function CategoriesSettings({ categories, supabase, mutate }: { categories: Category[]; supabase: SupabaseClient; mutate: Mutate }) {
+  const [name, setName] = useState('')
+  const [isProduction, setIsProduction] = useState(false)
+  const [editing, setEditing] = useState<string | null>(null)
+  const reset = () => {
+    setEditing(null)
+    setName('')
+    setIsProduction(false)
+  }
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    const value = name.trim().replace(/\s+/g, ' ')
+    if (!value) return
+    if (!(await mutate(() => upsertRow(supabase, 'categories', { name: value, is_production: isProduction }, editing)))) reset()
+  }
+
+  return (
+    <section className="panel">
+      <PanelHeader title="Categorías" subtitle="Agrupan los productos. Las de producción aparecen en la sección Producción." />
+      <form className="inline-form" onSubmit={submit}>
+        <label>
+          {editing ? 'Editar categoría' : 'Nueva categoría'}
+          <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej. Bebidas" required />
+        </label>
+        <label className="checkbox">
+          <input type="checkbox" checked={isProduction} onChange={(event) => setIsProduction(event.target.checked)} />
+          De producción
+        </label>
+        <button className="button" type="submit">
+          {editing ? 'Guardar' : 'Añadir'}
+        </button>
+        {editing && (
+          <button className="button button-secondary" type="button" onClick={reset}>
+            Cancelar
+          </button>
+        )}
+      </form>
+      {categories.length ? (
+        <ul className="simple-list">
+          {categories.map((category) => (
+            <li key={category.id}>
+              <span>
+                {category.name}
+                {category.is_production && <span className="muted">De producción</span>}
+              </span>
+              <span className="row-actions">
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    setEditing(category.id)
+                    setName(category.name)
+                    setIsProduction(category.is_production)
+                  }}
+                >
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    if (window.confirm(`¿Eliminar la categoría ${category.name}?`)) void mutate(() => deleteRow(supabase, 'categories', category.id))
+                  }}
+                >
+                  Eliminar
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty text="Aún no hay categorías. Crea al menos una para poder añadir productos." />
+      )}
+    </section>
+  )
+}
+
+export function SettingsView({ stores, tags, categories, supabase, mutate }: { stores: Store[]; tags: Tag[]; categories: Category[]; supabase: SupabaseClient; mutate: Mutate }) {
   return (
     <div className="two-columns">
+      <CategoriesSettings categories={categories} supabase={supabase} mutate={mutate} />
       <EditableList
         title="Sucursales"
         description="Ubicaciones disponibles para productos y movimientos."

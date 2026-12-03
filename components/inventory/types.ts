@@ -5,8 +5,7 @@ export type Store = { id: string; name: string }
 export type Product = {
   id: string
   name: string
-  sku: string
-  category: string
+  category_id: string | null
   stock: number
   min_stock: number
   unit_price: number
@@ -26,6 +25,7 @@ export type Movement = {
 }
 
 export type Tag = { id: string; name: string }
+export type Category = { id: string; name: string; is_production: boolean }
 
 export type Role = 'admin' | 'operador'
 export type CurrentUser = { email: string; name: string; role: Role }
@@ -35,12 +35,10 @@ export type InventoryData = {
   products: Product[]
   movements: Movement[]
   tags: Tag[]
+  categories: Category[]
 }
 
 export const ALL_STORES = 'all'
-
-export const CATEGORIES = ['Bebidas', 'Alimentos', 'Insumos', 'Producción', 'Limpieza y desechables'] as const
-export const PRODUCTION_CATEGORY = 'Producción'
 
 export const MOVEMENT_TYPES: { value: MovementType; label: string; title: string; direction: 'in' | 'out' }[] = [
   { value: 'entrada', label: 'Entrada', title: 'Entrada de inventario', direction: 'in' },
