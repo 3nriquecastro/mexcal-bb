@@ -28,7 +28,7 @@ Los permisos se aplican en la base de datos (Row Level Security), no solo en la 
    update public.profiles set full_name = 'Nombre Apellido' where email = 'admin@tu-dominio.com';
    ```
 
-6. Copia `.env.example` a `.env.local` con la URL y la *anon key* del proyecto (**Project Settings → API**).
+6. Copia `.env.example` a `.env.local` con la URL y la *publishable key* del proyecto (**Project Settings → API Keys**).
 7. Inicia sesión como administrador y da de alta las dos sucursales en **Configuración**, y luego los productos.
 
 ## Desarrollo
