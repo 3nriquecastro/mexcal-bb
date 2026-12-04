@@ -4,10 +4,10 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { deleteRow, upsertRow } from './data'
 import {
-  formatCurrency, formatMovementTime, isLowStock, movementDetail, movementMeta, productStatus, toDateInput,
+  batchStatus, formatContainer, formatCurrency, formatDay, formatMovementTime, isLowStock, movementDetail, movementMeta, productStatus, toDateInput,
 } from './format'
 import type { Mutate } from './modals'
-import type { Category, Movement, Product, Store, Tag } from './types'
+import type { Category, Movement, Product, ProductionBatch, Store, Tag } from './types'
 
 type CommonProps = {
   products: Product[]
@@ -21,6 +21,8 @@ type ProductActions = {
   onEdit?: (product: Product) => void
   onDelete?: (product: Product) => void
 }
+
+const plural = (count: number, singular: string, pluralForm: string) => `${count} ${count === 1 ? singular : pluralForm}`
 
 const productName = (movement: Movement, productsById: Map<string, Product>) => productsById.get(movement.product_id)?.name ?? 'Producto eliminado'
 const inventoryValue = (products: Product[]) => products.reduce((total, product) => total + product.stock * product.unit_price, 0)
@@ -171,7 +173,7 @@ function MovementList({ movements, productsById, storeNames }: Pick<CommonProps,
 export function ProductsView({ products, storeNames, categoryNames, title, onEdit, onDelete }: CommonProps & ProductActions & { title: string }) {
   return (
     <section className="panel">
-      <PanelHeader title={title} subtitle={`${products.length} productos`} />
+      <PanelHeader title={title} subtitle={plural(products.length, 'producto', 'productos')} />
       <ProductTable products={products} storeNames={storeNames} categoryNames={categoryNames} onEdit={onEdit} onDelete={onDelete} />
     </section>
   )
@@ -180,8 +182,119 @@ export function ProductsView({ products, storeNames, categoryNames, title, onEdi
 export function MovementsView({ movements, productsById, storeNames }: CommonProps) {
   return (
     <section className="panel">
-      <PanelHeader title="Historial" subtitle={`${movements.length} movimientos`} />
+      <PanelHeader title="Historial" subtitle={plural(movements.length, 'movimiento', 'movimientos')} />
       <MovementList movements={movements} productsById={productsById} storeNames={storeNames} />
+    </section>
+  )
+}
+
+/* Producción --------------------------------------------------------- */
+
+export function ProductionView({ batches, productsById, storeNames, onDelete }: {
+  batches: ProductionBatch[]
+  productsById: Map<string, Product>
+  storeNames: Map<string, string>
+  onDelete?: (batch: ProductionBatch) => void
+}) {
+  return (
+    <section className="panel">
+      <PanelHeader title="Lotes de producción" subtitle={plural(batches.length, 'lote', 'lotes')} />
+      {batches.length ? (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Sucursal</th>
+                <th>Cantidad</th>
+                <th>Preparación</th>
+                <th>Consumo</th>
+                <th>Estado</th>
+                {onDelete && <th aria-label="Acciones" />}
+              </tr>
+            </thead>
+            <tbody>
+              {batches.map((batch) => {
+                const status = batchStatus(batch.consume_by)
+                return (
+                  <tr key={batch.id}>
+                    <td>
+                      <strong>{productsById.get(batch.product_id)?.name ?? 'Producto eliminado'}</strong>
+                      {batch.created_by_email && <span className="muted">{batch.created_by_email}</span>}
+                    </td>
+                    <td>{storeNames.get(batch.store_id) ?? '—'}</td>
+                    <td>{formatContainer(batch.quantity, batch.container)}</td>
+                    <td>{formatDay(batch.prepared_on)}</td>
+                    <td>{formatDay(batch.consume_by)}</td>
+                    <td>
+                      <span className={`badge badge-${status.tone}`}>{status.label}</span>
+                    </td>
+                    {onDelete && (
+                      <td>
+                        <div className="row-actions">
+                          <button className="link-button" onClick={() => onDelete(batch)}>
+                            Eliminar
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Empty text="Aún no hay producción registrada." />
+      )}
+    </section>
+  )
+}
+
+/* Acceso restringido -------------------------------------------------- */
+
+const BLOCKED_PHRASES = [
+  'Neza no es Ciudad de México',
+  '¡Ánimo! Ya me animé...',
+  '¿Qué pedo, mi perro?',
+  'Simón, carnal, ahorita caigo',
+  'No manches, pinche hambre traigo',
+  'Ya estuvo suave, mi chavo',
+  '¿Qué transita por tus venas?',
+  'No te me achicopales, mi rey',
+  '¡A huevo, mi todo tibio!',
+  'Se puso bien verga la situación',
+  '¿Qué pachuca por Toluca?',
+  'Ya rugiste, mi barrio',
+  'No te hagas güey, que bien que sabes',
+  '¡Cámara, mi valedor!',
+  'Andas bien alucín, mi todo pendejo',
+  'Está bien choncho el desmadre',
+  '¡Sobres, perro!',
+  "No traes ni pa' los chescos",
+  'Te falta barrio, mi licenciado',
+  '¿Qué show con ese hocico?',
+  'Ya te la sabes, mi mai',
+  'No me estés choreando',
+  'Ando bien erizo, carnal',
+  '¡Qué tranza con la banda!',
+  'Se te botó la canica, padrino',
+  'No te proyectes, mi ciela',
+  'Está bien chacalón ese asunto',
+  'Me vale tres hectáreas de verga',
+  '¡Aguas, que te carga el payaso!',
+  'Andas de hocicón y no aguantas un tiro',
+  'Aquí puro barrio, nada de mamadas',
+  '¡Ponte verga, que no estamos jugando!',
+]
+
+/** Pantalla para secciones reservadas al administrador. Cambia de frase cada vez que se monta. */
+export function BlockedView() {
+  const [phrase] = useState(() => BLOCKED_PHRASES[Math.floor(Math.random() * BLOCKED_PHRASES.length)])
+  return (
+    <section className="blocked" role="alert">
+      <h2>Sabes que no puedes tocar esto</h2>
+      <p>{phrase}</p>
     </section>
   )
 }

@@ -5,24 +5,33 @@ import { useRouter } from 'next/navigation'
 import { Menu, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { deleteRow, loadInventory, translateError } from './data'
-import { isLowStock } from './format'
-import { MovementModal, ProductModal, type Mutate } from './modals'
-import { AnalyticsView, Dashboard, MovementsView, ProductsView, SettingsView } from './views'
-import { ALL_STORES, type CurrentUser, type InventoryData, type Product } from './types'
+import { isLowStock, matchesStockFilter } from './format'
+import { BatchModal, MovementModal, ProductModal, type Mutate } from './modals'
+import { AnalyticsView, BlockedView, Dashboard, MovementsView, ProductionView, ProductsView, SettingsView } from './views'
+import { ALL_STORES, type CurrentUser, type InventoryData, type Product, type ProductionBatch, type StockFilter } from './types'
 
+// Los colaboradores ven todas las secciones, pero las de administrador muestran un aviso.
 const SECTIONS = [
   { label: 'Resumen', adminOnly: false },
   { label: 'Inventario', adminOnly: false },
   { label: 'Movimientos', adminOnly: false },
   { label: 'Producción', adminOnly: false },
-  { label: 'Análisis', adminOnly: false },
+  { label: 'Análisis', adminOnly: true },
   { label: 'Productos', adminOnly: true },
   { label: 'Configuración', adminOnly: true },
 ] as const
 
+const STOCK_FILTERS: { value: StockFilter; label: string }[] = [
+  { value: 'all', label: 'Todas las existencias' },
+  { value: 'ok', label: 'Disponible' },
+  { value: 'low', label: 'Stock bajo' },
+  { value: 'out', label: 'Agotado' },
+]
+const ALL_CATEGORIES = 'all'
+
 type Section = (typeof SECTIONS)[number]['label']
 
-const EMPTY_DATA: InventoryData = { stores: [], products: [], movements: [], tags: [], categories: [] }
+const EMPTY_DATA: InventoryData = { stores: [], products: [], movements: [], tags: [], categories: [], batches: [] }
 
 export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const router = useRouter()
@@ -36,6 +45,10 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const [active, setActive] = useState<Section>('Resumen')
   const [store, setStore] = useState<string>(ALL_STORES)
   const [search, setSearch] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState<string>(ALL_CATEGORIES)
+  const [stockFilter, setStockFilter] = useState<StockFilter>('all')
+  const [visit, setVisit] = useState(0)
+  const [batchModalOpen, setBatchModalOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [movementModalOpen, setMovementModalOpen] = useState(false)
   const [productModal, setProductModal] = useState<{ product: Product | null; category?: string } | null>(null)
@@ -71,6 +84,11 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
     [refresh],
   )
 
+  // Si la categoría filtrada deja de existir, quita el filtro.
+  useEffect(() => {
+    if (categoryFilter !== ALL_CATEGORIES && !data.categories.some((item) => item.id === categoryFilter)) setCategoryFilter(ALL_CATEGORIES)
+  }, [data.categories, categoryFilter])
+
   // Si la sucursal seleccionada deja de existir, vuelve a "Todas".
   useEffect(() => {
     if (store !== ALL_STORES && !data.stores.some((item) => item.id === store)) setStore(ALL_STORES)
@@ -100,9 +118,18 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   )
   const filteredProducts = useMemo(() => {
     const term = search.trim().toLowerCase()
-    if (!term) return storeProducts
-    return storeProducts.filter((product) => `${product.name} ${categoryNames.get(product.category_id ?? '') ?? ''}`.toLowerCase().includes(term))
-  }, [storeProducts, search, categoryNames])
+    return storeProducts.filter(
+      (product) =>
+        (categoryFilter === ALL_CATEGORIES || product.category_id === categoryFilter) &&
+        matchesStockFilter(product, stockFilter) &&
+        (!term || `${product.name} ${categoryNames.get(product.category_id ?? '') ?? ''}`.toLowerCase().includes(term)),
+    )
+  }, [storeProducts, search, categoryNames, categoryFilter, stockFilter])
+  const productionProducts = useMemo(() => data.products.filter((product) => productionCategories.has(product.category_id ?? '')), [data.products, productionCategories])
+  const visibleBatches = useMemo(
+    () => data.batches.filter((batch) => store === ALL_STORES || batch.store_id === store),
+    [data.batches, store],
+  )
   const visibleMovements = useMemo(
     () => data.movements.filter((movement) => store === ALL_STORES || movement.store_id === store),
     [data.movements, store],
@@ -111,7 +138,14 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
 
   const go = (section: Section) => {
     setActive(section)
+    setVisit((current) => current + 1)
     setMenuOpen(false)
+  }
+  const blocked = !isAdmin && SECTIONS.some((section) => section.label === active && section.adminOnly)
+
+  const deleteBatch = (batch: ProductionBatch) => {
+    if (!window.confirm('¿Eliminar este lote de producción?')) return
+    void mutate(() => deleteRow(supabase, 'production_batches', batch.id))
   }
 
   const deleteProduct = (product: Product) => {
@@ -123,33 +157,37 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const adminActions = isAdmin ? { onEdit: (product: Product) => setProductModal({ product }), onDelete: deleteProduct } : {}
 
   const renderSection = () => {
+    if (blocked) return <BlockedView key={visit} />
     if (loading) return <p className="empty">Cargando inventario…</p>
     switch (active) {
       case 'Resumen':
-        return <Dashboard {...common} go={go} />
+        return <Dashboard {...common} products={storeProducts} go={go} />
       case 'Inventario':
         return <ProductsView {...common} title="Existencias" />
       case 'Movimientos':
         return <MovementsView {...common} />
       case 'Producción':
-        return <ProductsView {...common} {...adminActions} title="Productos de producción" products={filteredProducts.filter((product) => productionCategories.has(product.category_id ?? ''))} />
+        return <ProductionView batches={visibleBatches} productsById={productsById} storeNames={storeNames} onDelete={isAdmin ? deleteBatch : undefined} />
       case 'Análisis':
         return <AnalyticsView {...common} />
       case 'Productos':
-        return isAdmin ? <ProductsView {...common} {...adminActions} title="Catálogo" /> : null
+        return <ProductsView {...common} {...adminActions} title="Catálogo" />
       case 'Configuración':
-        return isAdmin ? <SettingsView stores={data.stores} tags={data.tags} categories={data.categories} supabase={supabase} mutate={mutate} /> : null
+        return <SettingsView stores={data.stores} tags={data.tags} categories={data.categories} supabase={supabase} mutate={mutate} />
     }
   }
 
-  const showStoreFilter = active !== 'Configuración'
-  const showSearch = ['Inventario', 'Producción', 'Productos'].includes(active)
-  const primaryAction =
-    (active === 'Productos' || active === 'Producción') && isAdmin
-      ? { label: 'Añadir producto', run: () => setProductModal({ product: null, category: active === 'Producción' ? data.categories.find((item) => item.is_production)?.id : undefined }) }
-      : active !== 'Configuración' && active !== 'Análisis'
-        ? { label: 'Registrar movimiento', run: () => setMovementModalOpen(true), disabled: !data.products.length }
-        : null
+  const showStoreFilter = !blocked && active !== 'Configuración'
+  const showProductFilters = !blocked && (active === 'Inventario' || active === 'Productos')
+  const primaryAction = blocked
+    ? null
+    : active === 'Productos'
+      ? { label: 'Añadir producto', run: () => setProductModal({ product: null }), disabled: false }
+      : active === 'Producción'
+        ? { label: 'Registrar producción', run: () => setBatchModalOpen(true), disabled: false }
+        : active === 'Resumen' || active === 'Inventario' || active === 'Movimientos'
+          ? { label: 'Registrar movimiento', run: () => setMovementModalOpen(true), disabled: !data.products.length }
+          : null
 
   return (
     <div className="app-shell">
@@ -161,7 +199,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           </button>
         </div>
         <nav aria-label="Secciones">
-          {SECTIONS.filter((section) => isAdmin || !section.adminOnly).map(({ label }) => (
+          {SECTIONS.map(({ label }) => (
             <button key={label} onClick={() => go(label)} className={`nav-item ${active === label ? 'active' : ''}`} aria-current={active === label ? 'page' : undefined}>
               {label}
               {label === 'Inventario' && lowStockCount > 0 && (
@@ -174,7 +212,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
         </nav>
         <div className="sidebar-user">
           <strong>{currentUser.name}</strong>
-          <span>{isAdmin ? 'Administrador' : 'Operador'}</span>
+          <span>{isAdmin ? 'Administrador' : 'Colaborador'}</span>
           <button className="link-button" onClick={signOut}>
             Cerrar sesión
           </button>
@@ -189,13 +227,13 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           </button>
           <h1>{active}</h1>
           {primaryAction && (
-            <button className="button" onClick={primaryAction.run} disabled={'disabled' in primaryAction && primaryAction.disabled}>
+            <button className="button" onClick={primaryAction.run} disabled={primaryAction.disabled}>
               {primaryAction.label}
             </button>
           )}
         </header>
 
-        {(showStoreFilter || showSearch) && (
+        {(showStoreFilter || showProductFilters) && (
           <div className="toolbar">
             {showStoreFilter && (
               <select aria-label="Sucursal" value={store} onChange={(event) => setStore(event.target.value)}>
@@ -207,7 +245,26 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
                 ))}
               </select>
             )}
-            {showSearch && <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nombre o categoría" aria-label="Buscar productos" />}
+            {showProductFilters && (
+              <>
+                <select aria-label="Categoría" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
+                  <option value={ALL_CATEGORIES}>Todas las categorías</option>
+                  {data.categories.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+                <select aria-label="Existencias" value={stockFilter} onChange={(event) => setStockFilter(event.target.value as StockFilter)}>
+                  {STOCK_FILTERS.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+                <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nombre" aria-label="Buscar productos" />
+              </>
+            )}
           </div>
         )}
 
@@ -220,7 +277,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           </div>
         )}
 
-        {!loading && !data.stores.length && active !== 'Configuración' && (
+        {!loading && !blocked && !data.stores.length && active !== 'Configuración' && (
           <div className="notice" role="status">
             {isAdmin ? (
               <>
@@ -247,6 +304,16 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           supabase={supabase}
           mutate={mutate}
           onClose={() => setMovementModalOpen(false)}
+        />
+      )}
+      {batchModalOpen && (
+        <BatchModal
+          products={productionProducts}
+          storeNames={storeNames}
+          initialStore={store}
+          supabase={supabase}
+          mutate={mutate}
+          onClose={() => setBatchModalOpen(false)}
         />
       )}
       {productModal && isAdmin && (

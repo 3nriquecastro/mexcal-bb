@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { X } from 'lucide-react'
-import { registerMovement, upsertRow } from './data'
+import { registerBatch, registerMovement, upsertRow } from './data'
+import { toDateInput } from './format'
 import {
-  ALL_STORES, MOVEMENT_TYPES,
-  type Category, type MovementType, type Product, type Store, type Tag,
+  ALL_STORES, CONTAINERS, MOVEMENT_TYPES,
+  type Category, type Container, type MovementType, type Product, type Store, type Tag,
 } from './types'
 
 /** Ejecuta una mutación y recarga los datos. Devuelve el mensaje de error o null. */
@@ -143,7 +144,8 @@ export function MovementModal({
       <label>
         Tipo
         <select value={type} onChange={(event) => setType(event.target.value as MovementType)}>
-          {MOVEMENT_TYPES.map((item) => (
+          {/* La producción se registra por lotes en su propia sección. */}
+          {MOVEMENT_TYPES.filter((item) => item.value !== 'produccion').map((item) => (
             <option key={item.value} value={item.value}>
               {item.label}
             </option>
@@ -282,6 +284,102 @@ export function ProductModal({
         </button>
         <button className="button" type="submit" disabled={saving || !stores.length || !categories.length}>
           {saving ? 'Guardando…' : 'Guardar producto'}
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+
+export function BatchModal({
+  products, storeNames, initialStore, supabase, mutate, onClose,
+}: {
+  /** Productos de categorías de producción. */
+  products: Product[]
+  storeNames: Map<string, string>
+  initialStore: string
+  supabase: SupabaseClient
+  mutate: Mutate
+  onClose: () => void
+}) {
+  const options = initialStore === ALL_STORES ? products : products.filter((product) => product.store_id === initialStore)
+  const today = toDateInput(new Date())
+  const [productId, setProductId] = useState(options[0]?.id ?? '')
+  const [quantity, setQuantity] = useState('1')
+  const [container, setContainer] = useState<Container>('bac')
+  const [preparedOn, setPreparedOn] = useState(today)
+  const [consumeBy, setConsumeBy] = useState(today)
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const changePrepared = (value: string) => {
+    setPreparedOn(value)
+    if (consumeBy < value) setConsumeBy(value)
+  }
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    const amount = Number(quantity)
+    if (!options.some((product) => product.id === productId)) return setError('Selecciona un producto.')
+    if (!Number.isInteger(amount) || amount <= 0) return setError('La cantidad debe ser un número entero positivo.')
+    if (!preparedOn || !consumeBy) return setError('Indica la fecha de preparación y la de consumo.')
+    if (consumeBy < preparedOn) return setError('La fecha de consumo no puede ser anterior a la de preparación.')
+    setError(null)
+    setSaving(true)
+    const failure = await mutate(() => registerBatch(supabase, { productId, quantity: amount, container, preparedOn, consumeBy }), false)
+    setSaving(false)
+    if (failure) setError(failure)
+    else onClose()
+  }
+
+  return (
+    <Dialog titleId="batch-dialog-title" onClose={onClose} onSubmit={submit}>
+      <DialogHeader id="batch-dialog-title" title="Registrar producción" onClose={onClose} />
+      <label>
+        Producto
+        <select value={productId} onChange={(event) => setProductId(event.target.value)} required disabled={!options.length}>
+          {!options.length && <option value="">No hay productos de producción</option>}
+          {options.map((product) => (
+            <option key={product.id} value={product.id}>
+              {product.name}
+              {initialStore === ALL_STORES ? ` · ${storeNames.get(product.store_id) ?? ''}` : ''}
+            </option>
+          ))}
+        </select>
+        {!options.length && <small className="field-hint">El administrador debe crear productos en una categoría marcada como de producción.</small>}
+      </label>
+      <div className="form-grid">
+        <label>
+          Cantidad
+          <input type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} required />
+        </label>
+        <label>
+          Recipiente
+          <select value={container} onChange={(event) => setContainer(event.target.value as Container)}>
+            {CONTAINERS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.singular.charAt(0).toUpperCase() + item.singular.slice(1)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="form-grid">
+        <label>
+          Fecha de preparación
+          <input type="date" value={preparedOn} max={today} onChange={(event) => changePrepared(event.target.value)} required />
+        </label>
+        <label>
+          Fecha de consumo
+          <input type="date" value={consumeBy} min={preparedOn} onChange={(event) => setConsumeBy(event.target.value)} required />
+        </label>
+      </div>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="modal-actions">
+        <button type="button" className="button button-secondary" onClick={onClose}>
+          Cancelar
+        </button>
+        <button className="button" type="submit" disabled={saving || !options.length}>
+          {saving ? 'Guardando…' : 'Guardar producción'}
         </button>
       </div>
     </Dialog>

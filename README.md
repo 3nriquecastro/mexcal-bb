@@ -9,15 +9,15 @@ Sistema de inventario para las sucursales del restaurante Mexcal (Next.js + Supa
 
 | Rol | Puede |
 | --- | --- |
-| `admin` | Todo: productos, categorías, sucursales, etiquetas y movimientos. |
-| `operador` | Consultar el inventario y registrar entradas/salidas de stock. |
+| `admin` | Todo: productos, categorías, sucursales, etiquetas, movimientos y producción. |
+| `operador` (colaborador) | Ver el resumen, el inventario y los movimientos; registrar entradas y salidas de stock y la producción. Análisis, Productos y Configuración le muestran un aviso. |
 
 Los permisos se aplican en la base de datos (Row Level Security), no solo en la interfaz.
 
 ## Configuración
 
 1. Crea un proyecto en [Supabase](https://supabase.com).
-2. En **SQL Editor**, ejecuta el contenido de `supabase/migrations/0001_init.sql` y después el de `supabase/migrations/0002_categorias.sql`, en ese orden.
+2. En **SQL Editor**, ejecuta el contenido de cada archivo de `supabase/migrations/` en orden: `0001_init.sql`, `0002_categorias.sql` y `0003_produccion.sql`.
 3. En **Authentication → Providers → Email**, desactiva *Allow new users to sign up* (los usuarios solo los crea el administrador).
 4. En **Authentication → Users → Add user**, crea los dos usuarios (correo y contraseña).
 5. Asigna el rol de administrador a uno de ellos (el otro queda como `operador`):

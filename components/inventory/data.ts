@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Category, InventoryData, Movement, MovementType, Product, Store, Tag } from './types'
+import type { Category, Container, InventoryData, Movement, MovementType, Product, ProductionBatch, Store, Tag } from './types'
 
 const MOVEMENTS_LIMIT = 1000
 
@@ -20,13 +20,14 @@ export function translateError(message: string) {
     if (/categor/i.test(message)) return 'No se puede eliminar una categoría que tiene productos. Cámbialos de categoría primero.'
     return 'El registro está en uso y no se puede eliminar.'
   }
+  if (/production_dates_check/i.test(message)) return 'La fecha de consumo no puede ser anterior a la de preparación.'
   if (/row-level security|permission denied/i.test(message)) return 'Tu usuario no tiene permiso para esta acción.'
   if (/JWT|not authenticated|No autenticado/i.test(message)) return 'Tu sesión expiró. Vuelve a iniciar sesión.'
   return message
 }
 
 export async function loadInventory(supabase: SupabaseClient): Promise<InventoryData> {
-  const [stores, products, movements, tags, categories] = await Promise.all([
+  const [stores, products, movements, tags, categories, batches] = await Promise.all([
     supabase.from('stores').select('id, name').order('name'),
     supabase.from('products').select('id, name, category_id, stock, min_stock, unit_price, store_id').order('name'),
     supabase
@@ -36,6 +37,12 @@ export async function loadInventory(supabase: SupabaseClient): Promise<Inventory
       .limit(MOVEMENTS_LIMIT),
     supabase.from('tags').select('id, name').order('name'),
     supabase.from('categories').select('id, name, is_production').order('name'),
+    supabase
+      .from('production_batches')
+      .select('id, product_id, store_id, quantity, container, prepared_on, consume_by, created_by_email, created_at')
+      .order('prepared_on', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(MOVEMENTS_LIMIT),
   ])
   return {
     stores: check<Store[]>(stores),
@@ -43,10 +50,11 @@ export async function loadInventory(supabase: SupabaseClient): Promise<Inventory
     movements: check<Movement[]>(movements),
     tags: check<Tag[]>(tags),
     categories: check<Category[]>(categories),
+    batches: check<ProductionBatch[]>(batches),
   }
 }
 
-type Table = 'stores' | 'tags' | 'products' | 'categories'
+type Table = 'stores' | 'tags' | 'products' | 'categories' | 'production_batches'
 
 export async function upsertRow(supabase: SupabaseClient, table: Table, values: Record<string, unknown>, id?: string | null) {
   const query = id ? supabase.from(table).update(values).eq('id', id) : supabase.from(table).insert(values)
@@ -68,6 +76,21 @@ export async function registerMovement(
       p_quantity: input.quantity,
       p_comment: input.comment,
       p_tags: input.tags,
+    }),
+  )
+}
+
+export async function registerBatch(
+  supabase: SupabaseClient,
+  input: { productId: string; quantity: number; container: Container; preparedOn: string; consumeBy: string },
+) {
+  check(
+    await supabase.from('production_batches').insert({
+      product_id: input.productId,
+      quantity: input.quantity,
+      container: input.container,
+      prepared_on: input.preparedOn,
+      consume_by: input.consumeBy,
     }),
   )
 }

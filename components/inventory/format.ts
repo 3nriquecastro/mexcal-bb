@@ -1,4 +1,4 @@
-import { MOVEMENT_TYPES, type Movement, type MovementType, type Product } from './types'
+import { CONTAINERS, MOVEMENT_TYPES, type Container, type Movement, type MovementType, type Product, type StockFilter } from './types'
 
 const currency = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 })
 const time = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit' })
@@ -41,4 +41,26 @@ export function movementDetail(movement: Movement, productName: string, storeNam
 export function toDateInput(value: Date) {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+}
+
+export function matchesStockFilter(product: Product, filter: StockFilter) {
+  return filter === 'all' || productStatus(product).tone === filter
+}
+
+export function formatContainer(quantity: number, container: Container) {
+  const meta = CONTAINERS.find((item) => item.value === container) ?? CONTAINERS[0]
+  return `${quantity} ${quantity === 1 ? meta.singular : meta.plural}`
+}
+
+const shortDate = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** Formatea una fecha YYYY-MM-DD sin desfase de zona horaria. */
+export const formatDay = (value: string) => shortDate.format(new Date(`${value}T00:00:00`))
+
+/** Estado de un lote según su fecha de consumo, comparado con la fecha local de hoy. */
+export function batchStatus(consumeBy: string) {
+  const today = toDateInput(new Date())
+  if (consumeBy < today) return { label: 'Vencido', tone: 'out' }
+  if (consumeBy === today) return { label: 'Consumir hoy', tone: 'low' }
+  return { label: 'Vigente', tone: 'ok' }
 }
