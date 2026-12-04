@@ -53,6 +53,8 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
 /* Inicio de sesión */
 .login-page { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; background: var(--black); }
 .login-card { width: min(100%, 360px); display: flex; flex-direction: column; gap: 24px; padding: 32px 24px; background: var(--white); border-radius: 10px; }
+.login-kicker { color: var(--gray-600); font-size: 13px; font-weight: 600; text-align: center; text-transform: uppercase; letter-spacing: .08em; }
+.login-title { margin-top: 6px; text-align: center; font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
 .login-brand { text-align: center; font-size: 32px; font-weight: 700; letter-spacing: -.02em; }
 .login-form { display: flex; flex-direction: column; gap: 16px; }
 .form-error, .notice {
@@ -184,6 +186,8 @@ td strong { display: block; font-weight: 600; }
 .tag-field small { color: var(--gray-600); font-size: 12px; }
 .tag-options { display: flex; flex-wrap: wrap; gap: 6px; }
 .tag-option { padding: 4px 10px; border: 1px solid var(--gray-300); border-radius: 999px; background: var(--white); font-size: 13px; }
+.tag-create { display: flex; gap: 8px; }
+.tag-create input { flex: 1; min-width: 0; }
 .tag-option.selected { border-color: var(--black); background: var(--black); color: var(--white); }
 
 /* Móvil */

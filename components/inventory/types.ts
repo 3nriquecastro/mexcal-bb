@@ -37,6 +37,7 @@ export type ProductionBatch = {
   container: Container
   prepared_on: string
   consume_by: string
+  tags: string[]
   created_by_email: string | null
   created_at: string
 }

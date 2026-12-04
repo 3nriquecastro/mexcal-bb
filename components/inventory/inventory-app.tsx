@@ -28,6 +28,7 @@ const STOCK_FILTERS: { value: StockFilter; label: string }[] = [
   { value: 'out', label: 'Agotado' },
 ]
 const ALL_CATEGORIES = 'all'
+const ALL_TAGS = 'all'
 
 type Section = (typeof SECTIONS)[number]['label']
 
@@ -47,6 +48,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<string>(ALL_CATEGORIES)
   const [stockFilter, setStockFilter] = useState<StockFilter>('all')
+  const [tagFilter, setTagFilter] = useState<string>(ALL_TAGS)
   const [visit, setVisit] = useState(0)
   const [batchModalOpen, setBatchModalOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -127,12 +129,26 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   }, [storeProducts, search, categoryNames, categoryFilter, stockFilter])
   const productionProducts = useMemo(() => data.products.filter((product) => productionCategories.has(product.category_id ?? '')), [data.products, productionCategories])
   const visibleBatches = useMemo(
-    () => data.batches.filter((batch) => store === ALL_STORES || batch.store_id === store),
-    [data.batches, store],
+    () =>
+      data.batches.filter(
+        (batch) => (store === ALL_STORES || batch.store_id === store) && (tagFilter === ALL_TAGS || batch.tags.includes(tagFilter)),
+      ),
+    [data.batches, store, tagFilter],
   )
   const visibleMovements = useMemo(
     () => data.movements.filter((movement) => store === ALL_STORES || movement.store_id === store),
     [data.movements, store],
+  )
+  // Incluye etiquetas ya borradas que siguen en el historial, para no perder la trazabilidad.
+  const tagOptions = useMemo(() => {
+    const names = new Set(data.tags.map((item) => item.name))
+    for (const movement of data.movements) movement.tags.forEach((name) => names.add(name))
+    for (const batch of data.batches) batch.tags.forEach((name) => names.add(name))
+    return [...names].sort((a, b) => a.localeCompare(b, 'es'))
+  }, [data.tags, data.movements, data.batches])
+  const taggedMovements = useMemo(
+    () => (tagFilter === ALL_TAGS ? visibleMovements : visibleMovements.filter((movement) => movement.tags.includes(tagFilter))),
+    [visibleMovements, tagFilter],
   )
   const lowStockCount = storeProducts.filter(isLowStock).length
 
@@ -165,7 +181,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
       case 'Inventario':
         return <ProductsView {...common} title="Existencias" />
       case 'Movimientos':
-        return <MovementsView {...common} />
+        return <MovementsView {...common} movements={taggedMovements} />
       case 'Producción':
         return <ProductionView batches={visibleBatches} productsById={productsById} storeNames={storeNames} onDelete={isAdmin ? deleteBatch : undefined} />
       case 'Análisis':
@@ -179,6 +195,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
 
   const showStoreFilter = !blocked && active !== 'Configuración'
   const showProductFilters = !blocked && (active === 'Inventario' || active === 'Productos')
+  const showTagFilter = !blocked && (active === 'Movimientos' || active === 'Producción')
   const primaryAction = blocked
     ? null
     : active === 'Productos'
@@ -233,7 +250,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           )}
         </header>
 
-        {(showStoreFilter || showProductFilters) && (
+        {(showStoreFilter || showProductFilters || showTagFilter) && (
           <div className="toolbar">
             {showStoreFilter && (
               <select aria-label="Sucursal" value={store} onChange={(event) => setStore(event.target.value)}>
@@ -241,6 +258,16 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
                 {data.stores.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {showTagFilter && (
+              <select aria-label="Etiqueta" value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}>
+                <option value={ALL_TAGS}>Todas las etiquetas</option>
+                {tagOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
                   </option>
                 ))}
               </select>
@@ -310,6 +337,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
         <BatchModal
           products={productionProducts}
           storeNames={storeNames}
+          tags={data.tags}
           initialStore={store}
           supabase={supabase}
           mutate={mutate}

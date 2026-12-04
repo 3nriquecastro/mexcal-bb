@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { X } from 'lucide-react'
 import { registerBatch, registerMovement, upsertRow } from './data'
-import { toDateInput } from './format'
+import { normalizeTag, toDateInput } from './format'
 import {
   ALL_STORES, CONTAINERS, MOVEMENT_TYPES,
   type Category, type Container, type MovementType, type Product, type Store, type Tag,
@@ -69,6 +69,73 @@ function DialogHeader({ id, title, onClose }: { id: string; title: string; onClo
   )
 }
 
+/**
+ * Selección de etiquetas con creación en línea: cualquier usuario puede crear
+ * la suya (por ejemplo, con su nombre) para dejar rastro de quién hizo qué.
+ */
+function TagPicker({ tags, selected, onChange, supabase, mutate }: {
+  tags: Tag[]
+  selected: string[]
+  onChange: (tags: string[]) => void
+  supabase: SupabaseClient
+  mutate: Mutate
+}) {
+  const [draft, setDraft] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+  const toggle = (name: string) => onChange(selected.includes(name) ? selected.filter((item) => item !== name) : [...selected, name])
+
+  const create = async () => {
+    const name = normalizeTag(draft)
+    if (!name) return
+    const existing = tags.find((tag) => tag.name.toLowerCase() === name)
+    if (!existing) {
+      setCreating(true)
+      const failure = await mutate(() => upsertRow(supabase, 'tags', { name }), false)
+      setCreating(false)
+      if (failure) return setError(failure)
+    }
+    setError(null)
+    setDraft('')
+    if (!selected.includes(existing?.name ?? name)) onChange([...selected, existing?.name ?? name])
+  }
+
+  return (
+    <fieldset className="tag-field">
+      <legend>Etiquetas</legend>
+      {tags.length > 0 && (
+        <div className="tag-options">
+          {tags.map((tag) => (
+            <button type="button" key={tag.id} aria-pressed={selected.includes(tag.name)} className={`tag-option ${selected.includes(tag.name) ? 'selected' : ''}`} onClick={() => toggle(tag.name)}>
+              {tag.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="tag-create">
+        <input
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            // Enter crea la etiqueta en lugar de enviar el formulario.
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              void create()
+            }
+          }}
+          placeholder="Nueva etiqueta, ej. recibe-juan"
+          aria-label="Nueva etiqueta"
+          maxLength={40}
+        />
+        <button type="button" className="button button-secondary" onClick={() => void create()} disabled={creating || !normalizeTag(draft)}>
+          Crear
+        </button>
+      </div>
+      {error ? <small role="alert">{error}</small> : <small>Las etiquetas quedan guardadas en el registro para su trazabilidad.</small>}
+    </fieldset>
+  )
+}
+
 export function MovementModal({
   products, stores, tags, initialStore, supabase, mutate, onClose,
 }: {
@@ -98,7 +165,6 @@ export function MovementModal({
     const next = products.filter((item) => item.store_id === value)
     setProductId((current) => (next.some((item) => item.id === current) ? current : (next[0]?.id ?? '')))
   }
-  const toggle = (list: string[], value: string) => (list.includes(value) ? list.filter((item) => item !== value) : [...list, value])
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -160,19 +226,7 @@ export function MovementModal({
         Comentario opcional
         <input value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Motivo de la operación" maxLength={300} />
       </label>
-      {tags.length > 0 && (
-        <fieldset className="tag-field">
-          <legend>Etiquetas</legend>
-          <div className="tag-options">
-            {tags.map((tag) => (
-              <button type="button" key={tag.id} aria-pressed={selectedTags.includes(tag.name)} className={`tag-option ${selectedTags.includes(tag.name) ? 'selected' : ''}`} onClick={() => setSelectedTags((current) => toggle(current, tag.name))}>
-                {tag.name}
-              </button>
-            ))}
-          </div>
-          <small>Selecciona una o más etiquetas para clasificar el movimiento.</small>
-        </fieldset>
-      )}
+      <TagPicker tags={tags} selected={selectedTags} onChange={setSelectedTags} supabase={supabase} mutate={mutate} />
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>
@@ -291,11 +345,12 @@ export function ProductModal({
 }
 
 export function BatchModal({
-  products, storeNames, initialStore, supabase, mutate, onClose,
+  products, storeNames, tags, initialStore, supabase, mutate, onClose,
 }: {
   /** Productos de categorías de producción. */
   products: Product[]
   storeNames: Map<string, string>
+  tags: Tag[]
   initialStore: string
   supabase: SupabaseClient
   mutate: Mutate
@@ -308,6 +363,7 @@ export function BatchModal({
   const [container, setContainer] = useState<Container>('bac')
   const [preparedOn, setPreparedOn] = useState(today)
   const [consumeBy, setConsumeBy] = useState(today)
+  const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -325,7 +381,7 @@ export function BatchModal({
     if (consumeBy < preparedOn) return setError('La fecha de consumo no puede ser anterior a la de preparación.')
     setError(null)
     setSaving(true)
-    const failure = await mutate(() => registerBatch(supabase, { productId, quantity: amount, container, preparedOn, consumeBy }), false)
+    const failure = await mutate(() => registerBatch(supabase, { productId, quantity: amount, container, preparedOn, consumeBy, tags: selectedTags }), false)
     setSaving(false)
     if (failure) setError(failure)
     else onClose()
@@ -373,6 +429,7 @@ export function BatchModal({
           <input type="date" value={consumeBy} min={preparedOn} onChange={(event) => setConsumeBy(event.target.value)} required />
         </label>
       </div>
+      <TagPicker tags={tags} selected={selectedTags} onChange={setSelectedTags} supabase={supabase} mutate={mutate} />
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>
