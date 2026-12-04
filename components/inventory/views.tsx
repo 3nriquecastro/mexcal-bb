@@ -4,7 +4,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { deleteRow, upsertRow } from './data'
 import {
-  batchStatus, formatContainer, formatCurrency, formatDay, formatMovementTime, isLowStock, movementDetail, movementMeta, productStatus, toDateInput,
+  batchStatus, normalizeTag, formatContainer, formatCurrency, formatDay, formatMovementTime, isLowStock, movementDetail, movementMeta, productStatus, toDateInput,
 } from './format'
 import type { Mutate } from './modals'
 import type { Category, Movement, Product, ProductionBatch, Store, Tag } from './types'
@@ -220,6 +220,7 @@ export function ProductionView({ batches, productsById, storeNames, onDelete }: 
                   <tr key={batch.id}>
                     <td>
                       <strong>{productsById.get(batch.product_id)?.name ?? 'Producto eliminado'}</strong>
+                      {batch.tags.length > 0 && <span className="muted">{batch.tags.join(' ')}</span>}
                       {batch.created_by_email && <span className="muted">{batch.created_by_email}</span>}
                     </td>
                     <td>{storeNames.get(batch.store_id) ?? '—'}</td>
@@ -580,10 +581,7 @@ export function SettingsView({ stores, tags, categories, supabase, mutate }: { s
         inputLabel="Etiqueta"
         placeholder="Ej. merma"
         items={tags}
-        normalize={(value) => {
-          const name = value.trim().replace(/^@+/, '').replace(/[\s@]+/g, '-').toLowerCase()
-          return name ? `@${name}` : ''
-        }}
+        normalize={normalizeTag}
         onSave={(name, id) => mutate(() => upsertRow(supabase, 'tags', { name }, id))}
         onDelete={(tag) => {
           if (window.confirm(`¿Eliminar ${tag.name}? Dejará de aparecer en nuevos movimientos.`)) void mutate(() => deleteRow(supabase, 'tags', tag.id))

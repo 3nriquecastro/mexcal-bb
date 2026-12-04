@@ -4,6 +4,8 @@ import { readSupabaseEnv } from '@/lib/supabase/env'
 import { SetupNotice } from './setup-notice'
 import { LoginForm } from './login-form'
 
+const LOGIN_TITLES = ['Neza no es Ciudad de México', '¡Ánimo! Ya me animé...']
+
 export default async function Home() {
   if (!readSupabaseEnv()) return <SetupNotice />
 
@@ -13,12 +15,18 @@ export default async function Home() {
   } = await supabase.auth.getUser()
   if (user) redirect('/dashboard')
 
+  // La página se genera en cada visita (depende de la sesión), así que el título cambia cada vez.
+  const title = LOGIN_TITLES[Math.floor(Math.random() * LOGIN_TITLES.length)]
+
   return (
     <main className="login-page">
       <section className="login-card" aria-labelledby="login-title">
-        <h1 id="login-title" className="login-brand">
-          Mexcal
-        </h1>
+        <div>
+          <p className="login-kicker">Mexcal</p>
+          <h1 id="login-title" className="login-title">
+            {title}
+          </h1>
+        </div>
         <LoginForm />
       </section>
     </main>

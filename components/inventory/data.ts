@@ -39,7 +39,7 @@ export async function loadInventory(supabase: SupabaseClient): Promise<Inventory
     supabase.from('categories').select('id, name, is_production').order('name'),
     supabase
       .from('production_batches')
-      .select('id, product_id, store_id, quantity, container, prepared_on, consume_by, created_by_email, created_at')
+      .select('id, product_id, store_id, quantity, container, prepared_on, consume_by, tags, created_by_email, created_at')
       .order('prepared_on', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(MOVEMENTS_LIMIT),
@@ -82,7 +82,7 @@ export async function registerMovement(
 
 export async function registerBatch(
   supabase: SupabaseClient,
-  input: { productId: string; quantity: number; container: Container; preparedOn: string; consumeBy: string },
+  input: { productId: string; quantity: number; container: Container; preparedOn: string; consumeBy: string; tags: string[] },
 ) {
   check(
     await supabase.from('production_batches').insert({
@@ -91,6 +91,7 @@ export async function registerBatch(
       container: input.container,
       prepared_on: input.preparedOn,
       consume_by: input.consumeBy,
+      tags: input.tags,
     }),
   )
 }

@@ -64,3 +64,9 @@ export function batchStatus(consumeBy: string) {
   if (consumeBy === today) return { label: 'Consumir hoy', tone: 'low' }
   return { label: 'Vigente', tone: 'ok' }
 }
+
+/** Convierte texto libre en una etiqueta válida: "Recibe Juan" → "@recibe-juan". */
+export function normalizeTag(value: string) {
+  const name = value.trim().replace(/^@+/, '').replace(/[\s@]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').toLowerCase()
+  return name ? `@${name}` : ''
+}
