@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
+import { LogIn } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 
 export function LoginForm() {
@@ -58,6 +59,7 @@ export function LoginForm() {
         </p>
       )}
       <button className="button button-block" type="submit" disabled={loading}>
+        <LogIn aria-hidden size={18} />
         {loading ? 'Entrando…' : 'Iniciar sesión'}
       </button>
     </form>

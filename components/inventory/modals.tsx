@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { X } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Check, Minus, Plus, Save, X, type LucideIcon } from 'lucide-react'
 import { registerBatch, registerMovement, upsertRow } from './data'
 import { normalizeTag, toDateInput } from './format'
 import {
@@ -63,7 +63,7 @@ function DialogHeader({ id, title, onClose }: { id: string; title: string; onClo
     <div className="modal-header">
       <h2 id={id}>{title}</h2>
       <button type="button" className="icon-button" onClick={onClose} aria-label="Cerrar">
-        <X />
+        <X aria-hidden />
       </button>
     </div>
   )
@@ -106,6 +106,7 @@ function TagPicker({ tags, selected, onChange, canCreate, supabase, mutate }: {
         <div className="tag-options">
           {tags.map((tag) => (
             <button type="button" key={tag.id} aria-pressed={selected.includes(tag.name)} className={`tag-option ${selected.includes(tag.name) ? 'selected' : ''}`} onClick={() => toggle(tag.name)}>
+              {selected.includes(tag.name) && <Check aria-hidden size={14} />}
               {tag.name}
             </button>
           ))}
@@ -129,6 +130,7 @@ function TagPicker({ tags, selected, onChange, canCreate, supabase, mutate }: {
             maxLength={40}
           />
           <button type="button" className="button button-secondary" onClick={() => void create()} disabled={creating || !normalizeTag(draft)}>
+            <Plus aria-hidden size={18} />
             Crear
           </button>
         </div>
@@ -136,6 +138,13 @@ function TagPicker({ tags, selected, onChange, canCreate, supabase, mutate }: {
       {error && <small role="alert">{error}</small>}
     </fieldset>
   )
+}
+
+const TYPE_ICONS: Record<MovementType, LucideIcon> = {
+  entrada: ArrowDownToLine,
+  salida: ArrowUpFromLine,
+  produccion: ArrowDownToLine,
+  ajuste: Minus,
 }
 
 export function MovementModal({
@@ -210,17 +219,21 @@ export function MovementModal({
           ))}
         </select>
       </label>
-      <label>
-        Tipo
-        <select value={type} onChange={(event) => setType(event.target.value as MovementType)}>
+      <fieldset className="choice-field">
+        <legend>Tipo</legend>
+        <div className="choice-options">
           {/* La producción se registra por lotes en su propia sección. */}
-          {MOVEMENT_TYPES.filter((item) => item.value !== 'produccion').map((item) => (
-            <option key={item.value} value={item.value}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-      </label>
+          {MOVEMENT_TYPES.filter((item) => item.value !== 'produccion').map((item) => {
+            const Icon = TYPE_ICONS[item.value]
+            return (
+              <button type="button" key={item.value} aria-pressed={type === item.value} className={`choice ${type === item.value ? 'selected' : ''}`} onClick={() => setType(item.value)}>
+                <Icon aria-hidden size={20} />
+                {item.value === 'ajuste' ? 'Ajuste' : item.label}
+              </button>
+            )
+          })}
+        </div>
+      </fieldset>
       <label>
         Cantidad
         <input type="number" min="1" step="1" max={direction === 'out' ? product?.stock : undefined} value={quantity} onChange={(event) => setQuantity(event.target.value)} required />
@@ -233,9 +246,11 @@ export function MovementModal({
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>
+          <X aria-hidden size={18} />
           Cancelar
         </button>
         <button className="button" type="submit" disabled={saving || !product}>
+          <Save aria-hidden size={18} />
           {saving ? 'Guardando…' : 'Guardar movimiento'}
         </button>
       </div>
@@ -337,9 +352,11 @@ export function ProductModal({
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>
+          <X aria-hidden size={18} />
           Cancelar
         </button>
         <button className="button" type="submit" disabled={saving || !stores.length || !categories.length}>
+          <Save aria-hidden size={18} />
           {saving ? 'Guardando…' : 'Guardar producto'}
         </button>
       </div>
@@ -437,9 +454,11 @@ export function BatchModal({
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>
+          <X aria-hidden size={18} />
           Cancelar
         </button>
         <button className="button" type="submit" disabled={saving || !options.length}>
+          <Save aria-hidden size={18} />
           {saving ? 'Guardando…' : 'Guardar producción'}
         </button>
       </div>

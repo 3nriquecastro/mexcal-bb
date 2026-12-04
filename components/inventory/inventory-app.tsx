@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { MoreHorizontal } from 'lucide-react'
+import { ChefHat, LogOut, MoreHorizontal, Plus, Search, X } from 'lucide-react'
+import { SECTION_ICONS } from './icons'
 import { createClient } from '@/lib/supabase/client'
 import { deleteRow, loadInventory, translateError } from './data'
 import { isLowStock, matchesStockFilter } from './format'
@@ -203,11 +204,11 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const primaryAction = blocked
     ? null
     : active === 'Productos'
-      ? { label: 'Añadir producto', run: () => setProductModal({ product: null }), disabled: false }
+      ? { label: 'Añadir producto', icon: Plus, run: () => setProductModal({ product: null }), disabled: false }
       : active === 'Producción'
-        ? { label: 'Registrar producción', run: () => setBatchModalOpen(true), disabled: false }
+        ? { label: 'Registrar producción', icon: ChefHat, run: () => setBatchModalOpen(true), disabled: false }
         : active === 'Resumen' || active === 'Inventario' || active === 'Movimientos'
-          ? { label: 'Registrar movimiento', run: () => setMovementModalOpen(true), disabled: !data.products.length }
+          ? { label: 'Registrar movimiento', icon: Plus, run: () => setMovementModalOpen(true), disabled: !data.products.length }
           : null
 
   return (
@@ -217,21 +218,28 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           <span className="brand">Mexcal</span>
         </div>
         <nav aria-label="Secciones">
-          {SECTIONS.map(({ label }) => (
-            <button key={label} onClick={() => go(label)} className={`nav-item ${active === label ? 'active' : ''}`} aria-current={active === label ? 'page' : undefined}>
-              {label}
-              {label === 'Inventario' && lowStockCount > 0 && (
-                <span className="nav-count" aria-label={`${lowStockCount} con stock bajo`}>
-                  {lowStockCount}
+          {SECTIONS.map(({ label }) => {
+            const Icon = SECTION_ICONS[label]
+            return (
+              <button key={label} onClick={() => go(label)} className={`nav-item ${active === label ? 'active' : ''}`} aria-current={active === label ? 'page' : undefined}>
+                <span className="nav-label">
+                  <Icon aria-hidden size={18} />
+                  {label}
                 </span>
-              )}
-            </button>
-          ))}
+                {label === 'Inventario' && lowStockCount > 0 && (
+                  <span className="nav-count" aria-label={`${lowStockCount} con stock bajo`}>
+                    {lowStockCount}
+                  </span>
+                )}
+              </button>
+            )
+          })}
         </nav>
         <div className="sidebar-user">
           <strong>{currentUser.name}</strong>
           <span>{isAdmin ? 'Administrador' : 'Colaborador'}</span>
-          <button className="link-button" onClick={signOut}>
+          <button className="signout" onClick={signOut}>
+            <LogOut aria-hidden size={16} />
             Cerrar sesión
           </button>
         </div>
@@ -242,6 +250,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           <h1>{active}</h1>
           {primaryAction && (
             <button className="button" onClick={primaryAction.run} disabled={primaryAction.disabled}>
+              <primaryAction.icon aria-hidden size={18} />
               {primaryAction.label}
             </button>
           )}
@@ -286,7 +295,10 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
                     </option>
                   ))}
                 </select>
-                <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nombre" aria-label="Buscar productos" />
+                <label className="search-field">
+                  <Search aria-hidden size={16} />
+                  <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nombre" aria-label="Buscar productos" />
+                </label>
               </>
             )}
           </div>
@@ -295,8 +307,8 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
         {error && (
           <div className="notice" role="alert">
             <span>{error}</span>
-            <button className="link-button" onClick={() => setError(null)}>
-              Cerrar
+            <button className="icon-button" onClick={() => setError(null)} aria-label="Cerrar aviso" title="Cerrar">
+              <X aria-hidden size={18} />
             </button>
           </div>
         )}
@@ -320,12 +332,16 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
       </main>
 
       <nav className="bottom-nav" aria-label="Secciones">
-        {MOBILE_TABS.map((label) => (
-          <button key={label} onClick={() => go(label)} className={active === label ? 'active' : ''} aria-current={active === label ? 'page' : undefined}>
-            {label}
-            {label === 'Inventario' && lowStockCount > 0 && <span className="nav-dot" aria-label={`${lowStockCount} con stock bajo`} />}
-          </button>
-        ))}
+        {MOBILE_TABS.map((label) => {
+          const Icon = SECTION_ICONS[label]
+          return (
+            <button key={label} onClick={() => go(label)} className={active === label ? 'active' : ''} aria-current={active === label ? 'page' : undefined}>
+              <Icon aria-hidden />
+              <span>{label}</span>
+              {label === 'Inventario' && lowStockCount > 0 && <span className="nav-dot" aria-label={`${lowStockCount} con stock bajo`} />}
+            </button>
+          )
+        })}
         <button
           onClick={() => setMoreOpen(true)}
           className={MORE_SECTIONS.includes(active) ? 'active' : ''}
@@ -333,22 +349,28 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           aria-expanded={moreOpen}
         >
           <MoreHorizontal aria-hidden />
+          <span>Más</span>
         </button>
       </nav>
 
       {moreOpen && (
         <div className="sheet-backdrop" onClick={() => setMoreOpen(false)}>
           <div className="sheet" role="dialog" aria-modal="true" aria-label="Más opciones" onClick={(event) => event.stopPropagation()}>
-            {MORE_SECTIONS.map((label) => (
-              <button key={label} className={`sheet-item ${active === label ? 'active' : ''}`} onClick={() => go(label)}>
-                {label}
-              </button>
-            ))}
+            {MORE_SECTIONS.map((label) => {
+              const Icon = SECTION_ICONS[label]
+              return (
+                <button key={label} className={`sheet-item ${active === label ? 'active' : ''}`} onClick={() => go(label)}>
+                  <Icon aria-hidden size={20} />
+                  {label}
+                </button>
+              )
+            })}
             <div className="sheet-user">
               <strong>{currentUser.name}</strong>
               <span>{isAdmin ? 'Administrador' : 'Colaborador'}</span>
             </div>
             <button className="sheet-item" onClick={signOut}>
+              <LogOut aria-hidden size={20} />
               Cerrar sesión
             </button>
           </div>
