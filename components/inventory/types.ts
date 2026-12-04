@@ -27,6 +27,28 @@ export type Movement = {
 export type Tag = { id: string; name: string }
 export type Category = { id: string; name: string; is_production: boolean }
 
+export type Container = 'bac' | 'medio_bac' | 'cubeta'
+
+export type ProductionBatch = {
+  id: string
+  product_id: string
+  store_id: string
+  quantity: number
+  container: Container
+  prepared_on: string
+  consume_by: string
+  created_by_email: string | null
+  created_at: string
+}
+
+export const CONTAINERS: { value: Container; singular: string; plural: string }[] = [
+  { value: 'bac', singular: 'bac', plural: 'bacs' },
+  { value: 'medio_bac', singular: 'medio bac', plural: 'medios bacs' },
+  { value: 'cubeta', singular: 'cubeta', plural: 'cubetas' },
+]
+
+export type StockFilter = 'all' | 'ok' | 'low' | 'out'
+
 export type Role = 'admin' | 'operador'
 export type CurrentUser = { email: string; name: string; role: Role }
 
@@ -36,6 +58,7 @@ export type InventoryData = {
   movements: Movement[]
   tags: Tag[]
   categories: Category[]
+  batches: ProductionBatch[]
 }
 
 export const ALL_STORES = 'all'
