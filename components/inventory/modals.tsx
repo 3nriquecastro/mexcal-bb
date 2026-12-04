@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { X } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Check, Minus, Plus, Save, X, type LucideIcon } from 'lucide-react'
 import { registerBatch, registerMovement, upsertRow } from './data'
 import { normalizeTag, toDateInput } from './format'
 import {
@@ -63,18 +63,17 @@ function DialogHeader({ id, title, onClose }: { id: string; title: string; onClo
     <div className="modal-header">
       <h2 id={id}>{title}</h2>
       <button type="button" className="icon-button" onClick={onClose} aria-label="Cerrar">
-        <X />
+        <X aria-hidden />
       </button>
     </div>
   )
 }
 
-/**
- * Selección de etiquetas con creación en línea: cualquier usuario puede crear
- * la suya (por ejemplo, con su nombre) para dejar rastro de quién hizo qué.
- */
-function TagPicker({ tags, selected, onChange, supabase, mutate }: {
+/** Selección de etiquetas; el administrador también puede crear nuevas desde aquí. */
+function TagPicker({ tags, selected, onChange, canCreate, supabase, mutate }: {
   tags: Tag[]
+  /** Solo el administrador puede crear etiquetas; los colaboradores eligen entre las existentes. */
+  canCreate: boolean
   selected: string[]
   onChange: (tags: string[]) => void
   supabase: SupabaseClient
@@ -107,41 +106,54 @@ function TagPicker({ tags, selected, onChange, supabase, mutate }: {
         <div className="tag-options">
           {tags.map((tag) => (
             <button type="button" key={tag.id} aria-pressed={selected.includes(tag.name)} className={`tag-option ${selected.includes(tag.name) ? 'selected' : ''}`} onClick={() => toggle(tag.name)}>
+              {selected.includes(tag.name) && <Check aria-hidden size={14} />}
               {tag.name}
             </button>
           ))}
         </div>
       )}
-      <div className="tag-create">
-        <input
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            // Enter crea la etiqueta en lugar de enviar el formulario.
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              void create()
-            }
-          }}
-          placeholder="Nueva etiqueta, ej. recibe-juan"
-          aria-label="Nueva etiqueta"
-          maxLength={40}
-        />
-        <button type="button" className="button button-secondary" onClick={() => void create()} disabled={creating || !normalizeTag(draft)}>
-          Crear
-        </button>
-      </div>
-      {error ? <small role="alert">{error}</small> : <small>Las etiquetas quedan guardadas en el registro para su trazabilidad.</small>}
+      {!tags.length && <small>Aún no hay etiquetas.{canCreate ? '' : ' El administrador puede crearlas en Configuración.'}</small>}
+      {canCreate && (
+        <div className="tag-create">
+          <input
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              // Enter crea la etiqueta en lugar de enviar el formulario.
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                void create()
+              }
+            }}
+            placeholder="Nueva etiqueta, ej. recibe-juan"
+            aria-label="Nueva etiqueta"
+            maxLength={40}
+          />
+          <button type="button" className="button button-secondary" onClick={() => void create()} disabled={creating || !normalizeTag(draft)}>
+            <Plus aria-hidden size={18} />
+            Crear
+          </button>
+        </div>
+      )}
+      {error && <small role="alert">{error}</small>}
     </fieldset>
   )
 }
 
+const TYPE_ICONS: Record<MovementType, LucideIcon> = {
+  entrada: ArrowDownToLine,
+  salida: ArrowUpFromLine,
+  produccion: ArrowDownToLine,
+  ajuste: Minus,
+}
+
 export function MovementModal({
-  products, stores, tags, initialStore, supabase, mutate, onClose,
+  products, stores, tags, canCreateTags, initialStore, supabase, mutate, onClose,
 }: {
   products: Product[]
   stores: Store[]
   tags: Tag[]
+  canCreateTags: boolean
   initialStore: string
   supabase: SupabaseClient
   mutate: Mutate
@@ -207,17 +219,21 @@ export function MovementModal({
           ))}
         </select>
       </label>
-      <label>
-        Tipo
-        <select value={type} onChange={(event) => setType(event.target.value as MovementType)}>
+      <fieldset className="choice-field">
+        <legend>Tipo</legend>
+        <div className="choice-options">
           {/* La producción se registra por lotes en su propia sección. */}
-          {MOVEMENT_TYPES.filter((item) => item.value !== 'produccion').map((item) => (
-            <option key={item.value} value={item.value}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-      </label>
+          {MOVEMENT_TYPES.filter((item) => item.value !== 'produccion').map((item) => {
+            const Icon = TYPE_ICONS[item.value]
+            return (
+              <button type="button" key={item.value} aria-pressed={type === item.value} className={`choice ${type === item.value ? 'selected' : ''}`} onClick={() => setType(item.value)}>
+                <Icon aria-hidden size={20} />
+                {item.value === 'ajuste' ? 'Ajuste' : item.label}
+              </button>
+            )
+          })}
+        </div>
+      </fieldset>
       <label>
         Cantidad
         <input type="number" min="1" step="1" max={direction === 'out' ? product?.stock : undefined} value={quantity} onChange={(event) => setQuantity(event.target.value)} required />
@@ -226,13 +242,15 @@ export function MovementModal({
         Comentario opcional
         <input value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Motivo de la operación" maxLength={300} />
       </label>
-      <TagPicker tags={tags} selected={selectedTags} onChange={setSelectedTags} supabase={supabase} mutate={mutate} />
+      <TagPicker tags={tags} selected={selectedTags} onChange={setSelectedTags} canCreate={canCreateTags} supabase={supabase} mutate={mutate} />
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>
+          <X aria-hidden size={18} />
           Cancelar
         </button>
         <button className="button" type="submit" disabled={saving || !product}>
+          <Save aria-hidden size={18} />
           {saving ? 'Guardando…' : 'Guardar movimiento'}
         </button>
       </div>
@@ -334,9 +352,11 @@ export function ProductModal({
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>
+          <X aria-hidden size={18} />
           Cancelar
         </button>
         <button className="button" type="submit" disabled={saving || !stores.length || !categories.length}>
+          <Save aria-hidden size={18} />
           {saving ? 'Guardando…' : 'Guardar producto'}
         </button>
       </div>
@@ -345,12 +365,13 @@ export function ProductModal({
 }
 
 export function BatchModal({
-  products, storeNames, tags, initialStore, supabase, mutate, onClose,
+  products, storeNames, tags, canCreateTags, initialStore, supabase, mutate, onClose,
 }: {
   /** Productos de categorías de producción. */
   products: Product[]
   storeNames: Map<string, string>
   tags: Tag[]
+  canCreateTags: boolean
   initialStore: string
   supabase: SupabaseClient
   mutate: Mutate
@@ -429,13 +450,15 @@ export function BatchModal({
           <input type="date" value={consumeBy} min={preparedOn} onChange={(event) => setConsumeBy(event.target.value)} required />
         </label>
       </div>
-      <TagPicker tags={tags} selected={selectedTags} onChange={setSelectedTags} supabase={supabase} mutate={mutate} />
+      <TagPicker tags={tags} selected={selectedTags} onChange={setSelectedTags} canCreate={canCreateTags} supabase={supabase} mutate={mutate} />
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>
+          <X aria-hidden size={18} />
           Cancelar
         </button>
         <button className="button" type="submit" disabled={saving || !options.length}>
+          <Save aria-hidden size={18} />
           {saving ? 'Guardando…' : 'Guardar producción'}
         </button>
       </div>

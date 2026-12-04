@@ -2,6 +2,10 @@
 
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import {
+  ArrowDownLeft, ArrowRight, ArrowUpRight, ArrowLeftRight, Boxes, ChefHat, CircleCheck, CircleX, Inbox, Lock, PackageX, Pencil, Plus, Save, Tags, Store as StoreIcon,
+  Trash2, TriangleAlert, Wallet, Layers, X, type LucideIcon,
+} from 'lucide-react'
 import { deleteRow, upsertRow } from './data'
 import {
   batchStatus, normalizeTag, formatContainer, formatCurrency, formatDay, formatMovementTime, isLowStock, movementDetail, movementMeta, productStatus, toDateInput,
@@ -36,15 +40,15 @@ export function Dashboard({ products, movements, productsById, storeNames, categ
   return (
     <>
       <section className="stats" aria-label="Resumen de inventario">
-        <Stat label="Productos" value={String(products.length)} />
-        <Stat label="Stock bajo" value={String(lowStock.length)} highlight={lowStock.length > 0} />
-        <Stat label="Agotados" value={String(outOfStock)} highlight={outOfStock > 0} />
-        <Stat label="Valor del inventario" value={formatCurrency(inventoryValue(products))} />
+        <Stat icon={Boxes} label="Productos" value={String(products.length)} />
+        <Stat icon={TriangleAlert} label="Stock bajo" value={String(lowStock.length)} highlight={lowStock.length > 0} />
+        <Stat icon={PackageX} label="Agotados" value={String(outOfStock)} highlight={outOfStock > 0} />
+        <Stat icon={Wallet} label="Valor del inventario" value={formatCurrency(inventoryValue(products))} />
       </section>
 
       <div className="stack">
         <section className="panel">
-          <PanelHeader title="Stock bajo" action={<button className="link-button" onClick={() => go('Inventario')}>Ver inventario</button>} />
+          <PanelHeader icon={TriangleAlert} title="Stock bajo" action={<LinkAction label="Ver inventario" onClick={() => go('Inventario')} />} />
           {lowStock.length ? (
             <ProductTable products={lowStock} storeNames={storeNames} categoryNames={categoryNames} />
           ) : (
@@ -53,7 +57,7 @@ export function Dashboard({ products, movements, productsById, storeNames, categ
         </section>
 
         <section className="panel">
-          <PanelHeader title="Últimos movimientos" action={<button className="link-button" onClick={() => go('Movimientos')}>Ver todos</button>} />
+          <PanelHeader icon={ArrowLeftRight} title="Últimos movimientos" action={<LinkAction label="Ver todos" onClick={() => go('Movimientos')} />} />
           <MovementList movements={movements.slice(0, 6)} productsById={productsById} storeNames={storeNames} />
         </section>
       </div>
@@ -61,20 +65,26 @@ export function Dashboard({ products, movements, productsById, storeNames, categ
   )
 }
 
-function Stat({ label, value, highlight = false }: { label: string; value: string; highlight?: boolean }) {
+function Stat({ icon: Icon, label, value, highlight = false }: { icon: LucideIcon; label: string; value: string; highlight?: boolean }) {
   return (
     <div className={`stat ${highlight ? 'stat-highlight' : ''}`}>
-      <span>{label}</span>
+      <span className="stat-label">
+        <Icon aria-hidden size={16} />
+        {label}
+      </span>
       <strong>{value}</strong>
     </div>
   )
 }
 
-function PanelHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
+function PanelHeader({ icon: Icon, title, subtitle, action }: { icon?: LucideIcon; title: string; subtitle?: string; action?: ReactNode }) {
   return (
     <div className="panel-header">
       <div>
-        <h2>{title}</h2>
+        <h2>
+          {Icon && <Icon aria-hidden size={18} />}
+          {title}
+        </h2>
         {subtitle && <p>{subtitle}</p>}
       </div>
       {action}
@@ -83,7 +93,42 @@ function PanelHeader({ title, subtitle, action }: { title: string; subtitle?: st
 }
 
 function Empty({ text }: { text: string }) {
-  return <p className="empty">{text}</p>
+  return (
+    <p className="empty">
+      <Inbox aria-hidden size={28} />
+      <span>{text}</span>
+    </p>
+  )
+}
+
+function LinkAction({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button className="link-action" onClick={onClick}>
+      {label}
+      <ArrowRight aria-hidden size={16} />
+    </button>
+  )
+}
+
+/** Botón de solo ícono con nombre accesible y descripción al pasar el cursor. */
+function IconAction({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="icon-button" onClick={onClick} aria-label={label} title={label}>
+      <Icon aria-hidden size={18} />
+    </button>
+  )
+}
+
+const STATUS_ICONS: Record<string, LucideIcon> = { ok: CircleCheck, low: TriangleAlert, out: CircleX }
+
+function StatusBadge({ tone, label }: { tone: string; label: string }) {
+  const Icon = STATUS_ICONS[tone] ?? CircleCheck
+  return (
+    <span className={`badge badge-${tone}`}>
+      <Icon aria-hidden size={13} />
+      {label}
+    </span>
+  )
 }
 
 /* Tablas y listas ---------------------------------------------------- */
@@ -118,17 +163,13 @@ function ProductTable({ products, storeNames, categoryNames, onEdit, onDelete }:
                 <td className="num">{product.min_stock}</td>
                 <td className="num">{formatCurrency(product.stock * product.unit_price)}</td>
                 <td>
-                  <span className={`badge badge-${status.tone}`}>{status.label}</span>
+                  <StatusBadge tone={status.tone} label={status.label} />
                 </td>
                 {onEdit && (
                   <td>
                     <div className="row-actions">
-                      <button className="link-button" onClick={() => onEdit(product)}>
-                        Editar
-                      </button>
-                      <button className="link-button" onClick={() => onDelete?.(product)}>
-                        Eliminar
-                      </button>
+                      <IconAction icon={Pencil} label={`Editar ${product.name}`} onClick={() => onEdit(product)} />
+                      <IconAction icon={Trash2} label={`Eliminar ${product.name}`} onClick={() => onDelete?.(product)} />
                     </div>
                   </td>
                 )}
@@ -150,6 +191,7 @@ function MovementList({ movements, productsById, storeNames }: Pick<CommonProps,
         return (
           <li key={movement.id}>
             <span className={`quantity ${meta.direction}`}>
+              {meta.direction === 'in' ? <ArrowDownLeft aria-hidden size={16} /> : <ArrowUpRight aria-hidden size={16} />}
               {meta.direction === 'in' ? '+' : '−'}
               {movement.quantity}
             </span>
@@ -173,7 +215,7 @@ function MovementList({ movements, productsById, storeNames }: Pick<CommonProps,
 export function ProductsView({ products, storeNames, categoryNames, title, onEdit, onDelete }: CommonProps & ProductActions & { title: string }) {
   return (
     <section className="panel">
-      <PanelHeader title={title} subtitle={plural(products.length, 'producto', 'productos')} />
+      <PanelHeader icon={Boxes} title={title} subtitle={plural(products.length, 'producto', 'productos')} />
       <ProductTable products={products} storeNames={storeNames} categoryNames={categoryNames} onEdit={onEdit} onDelete={onDelete} />
     </section>
   )
@@ -182,7 +224,7 @@ export function ProductsView({ products, storeNames, categoryNames, title, onEdi
 export function MovementsView({ movements, productsById, storeNames }: CommonProps) {
   return (
     <section className="panel">
-      <PanelHeader title="Historial" subtitle={plural(movements.length, 'movimiento', 'movimientos')} />
+      <PanelHeader icon={ArrowLeftRight} title="Historial" subtitle={plural(movements.length, 'movimiento', 'movimientos')} />
       <MovementList movements={movements} productsById={productsById} storeNames={storeNames} />
     </section>
   )
@@ -198,7 +240,7 @@ export function ProductionView({ batches, productsById, storeNames, onDelete }: 
 }) {
   return (
     <section className="panel">
-      <PanelHeader title="Lotes de producción" subtitle={plural(batches.length, 'lote', 'lotes')} />
+      <PanelHeader icon={ChefHat} title="Lotes de producción" subtitle={plural(batches.length, 'lote', 'lotes')} />
       {batches.length ? (
         <div className="table-wrap">
           <table>
@@ -228,14 +270,12 @@ export function ProductionView({ batches, productsById, storeNames, onDelete }: 
                     <td>{formatDay(batch.prepared_on)}</td>
                     <td>{formatDay(batch.consume_by)}</td>
                     <td>
-                      <span className={`badge badge-${status.tone}`}>{status.label}</span>
+                      <StatusBadge tone={status.tone} label={status.label} />
                     </td>
                     {onDelete && (
                       <td>
                         <div className="row-actions">
-                          <button className="link-button" onClick={() => onDelete(batch)}>
-                            Eliminar
-                          </button>
+                          <IconAction icon={Trash2} label="Eliminar lote" onClick={() => onDelete(batch)} />
                         </div>
                       </td>
                     )}
@@ -294,6 +334,7 @@ export function BlockedView() {
   const [phrase] = useState(() => BLOCKED_PHRASES[Math.floor(Math.random() * BLOCKED_PHRASES.length)])
   return (
     <section className="blocked" role="alert">
+      <Lock aria-hidden size={44} />
       <h2>Sabes que no puedes tocar esto</h2>
       <p>{phrase}</p>
     </section>
@@ -369,9 +410,9 @@ export function AnalyticsView({ movements, productsById, storeNames }: CommonPro
       ) : (
         <>
           <section className="stats" aria-label="Resumen del periodo">
-            <Stat label="Movimientos" value={String(inRange.length)} />
-            <Stat label="Unidades de entrada" value={String(unitsIn)} />
-            <Stat label="Unidades de salida" value={String(unitsOut)} />
+            <Stat icon={ArrowLeftRight} label="Movimientos" value={String(inRange.length)} />
+            <Stat icon={ArrowDownLeft} label="Unidades de entrada" value={String(unitsIn)} />
+            <Stat icon={ArrowUpRight} label="Unidades de salida" value={String(unitsOut)} />
           </section>
 
           <section className="panel">
@@ -408,9 +449,27 @@ export function AnalyticsView({ movements, productsById, storeNames }: CommonPro
 
 /* Configuración ------------------------------------------------------ */
 
+function FormButtons({ editing, onCancel }: { editing: boolean; onCancel: () => void }) {
+  return (
+    <>
+      <button className="button" type="submit">
+        {editing ? <Save aria-hidden size={18} /> : <Plus aria-hidden size={18} />}
+        {editing ? 'Guardar' : 'Añadir'}
+      </button>
+      {editing && (
+        <button className="button button-secondary" type="button" onClick={onCancel}>
+          <X aria-hidden size={18} />
+          Cancelar
+        </button>
+      )}
+    </>
+  )
+}
+
 function EditableList<T extends { id: string; name: string }>({
-  title, description, inputLabel, placeholder, items, normalize, onSave, onDelete,
+  icon, title, description, inputLabel, placeholder, items, normalize, onSave, onDelete,
 }: {
+  icon: LucideIcon
   title: string
   description: string
   inputLabel: string
@@ -436,20 +495,13 @@ function EditableList<T extends { id: string; name: string }>({
 
   return (
     <section className="panel">
-      <PanelHeader title={title} subtitle={description} />
+      <PanelHeader icon={icon} title={title} subtitle={description} />
       <form className="inline-form" onSubmit={submit}>
         <label>
           {editing ? `Editar ${inputLabel.toLowerCase()}` : `Nueva ${inputLabel.toLowerCase()}`}
           <input value={value} onChange={(event) => setValue(event.target.value)} placeholder={placeholder} required />
         </label>
-        <button className="button" type="submit">
-          {editing ? 'Guardar' : 'Añadir'}
-        </button>
-        {editing && (
-          <button className="button button-secondary" type="button" onClick={cancel}>
-            Cancelar
-          </button>
-        )}
+        <FormButtons editing={Boolean(editing)} onCancel={cancel} />
       </form>
       {items.length ? (
         <ul className="simple-list">
@@ -457,19 +509,15 @@ function EditableList<T extends { id: string; name: string }>({
             <li key={item.id}>
               <span>{item.name}</span>
               <span className="row-actions">
-                <button
-                  type="button"
-                  className="link-button"
+                <IconAction
+                  icon={Pencil}
+                  label={`Editar ${item.name}`}
                   onClick={() => {
                     setEditing(item.id)
                     setValue(item.name)
                   }}
-                >
-                  Editar
-                </button>
-                <button type="button" className="link-button" onClick={() => onDelete(item)}>
-                  Eliminar
-                </button>
+                />
+                <IconAction icon={Trash2} label={`Eliminar ${item.name}`} onClick={() => onDelete(item)} />
               </span>
             </li>
           ))}
@@ -500,7 +548,7 @@ function CategoriesSettings({ categories, supabase, mutate }: { categories: Cate
 
   return (
     <section className="panel">
-      <PanelHeader title="Categorías" subtitle="Agrupan los productos. Las de producción aparecen en la sección Producción." />
+      <PanelHeader icon={Layers} title="Categorías" subtitle="Agrupan los productos. Las de producción aparecen en la sección Producción." />
       <form className="inline-form" onSubmit={submit}>
         <label>
           {editing ? 'Editar categoría' : 'Nueva categoría'}
@@ -510,14 +558,7 @@ function CategoriesSettings({ categories, supabase, mutate }: { categories: Cate
           <input type="checkbox" checked={isProduction} onChange={(event) => setIsProduction(event.target.checked)} />
           De producción
         </label>
-        <button className="button" type="submit">
-          {editing ? 'Guardar' : 'Añadir'}
-        </button>
-        {editing && (
-          <button className="button button-secondary" type="button" onClick={reset}>
-            Cancelar
-          </button>
-        )}
+        <FormButtons editing={Boolean(editing)} onCancel={reset} />
       </form>
       {categories.length ? (
         <ul className="simple-list">
@@ -528,26 +569,22 @@ function CategoriesSettings({ categories, supabase, mutate }: { categories: Cate
                 {category.is_production && <span className="muted">De producción</span>}
               </span>
               <span className="row-actions">
-                <button
-                  type="button"
-                  className="link-button"
+                <IconAction
+                  icon={Pencil}
+                  label={`Editar ${category.name}`}
                   onClick={() => {
                     setEditing(category.id)
                     setName(category.name)
                     setIsProduction(category.is_production)
                   }}
-                >
-                  Editar
-                </button>
-                <button
-                  type="button"
-                  className="link-button"
+                />
+                <IconAction
+                  icon={Trash2}
+                  label={`Eliminar ${category.name}`}
                   onClick={() => {
                     if (window.confirm(`¿Eliminar la categoría ${category.name}?`)) void mutate(() => deleteRow(supabase, 'categories', category.id))
                   }}
-                >
-                  Eliminar
-                </button>
+                />
               </span>
             </li>
           ))}
@@ -564,6 +601,7 @@ export function SettingsView({ stores, tags, categories, supabase, mutate }: { s
     <div className="two-columns">
       <CategoriesSettings categories={categories} supabase={supabase} mutate={mutate} />
       <EditableList
+        icon={StoreIcon}
         title="Sucursales"
         description="Ubicaciones disponibles para productos y movimientos."
         inputLabel="Sucursal"
@@ -576,6 +614,7 @@ export function SettingsView({ stores, tags, categories, supabase, mutate }: { s
         }}
       />
       <EditableList
+        icon={Tags}
         title="Etiquetas"
         description="Clasifican los movimientos. Los movimientos anteriores conservan su etiqueta."
         inputLabel="Etiqueta"
