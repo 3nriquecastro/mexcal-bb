@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Menu, X } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { deleteRow, loadInventory, translateError } from './data'
 import { isLowStock, matchesStockFilter } from './format'
@@ -32,6 +32,10 @@ const ALL_TAGS = 'all'
 
 type Section = (typeof SECTIONS)[number]['label']
 
+// En el celular, estas secciones van en la barra inferior; el resto, en "Más".
+const MOBILE_TABS: Section[] = ['Resumen', 'Inventario', 'Movimientos', 'Producción']
+const MORE_SECTIONS = SECTIONS.filter((section) => !MOBILE_TABS.includes(section.label)).map((section) => section.label)
+
 const EMPTY_DATA: InventoryData = { stores: [], products: [], movements: [], tags: [], categories: [], batches: [] }
 
 export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
@@ -51,7 +55,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const [tagFilter, setTagFilter] = useState<string>(ALL_TAGS)
   const [visit, setVisit] = useState(0)
   const [batchModalOpen, setBatchModalOpen] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const [movementModalOpen, setMovementModalOpen] = useState(false)
   const [productModal, setProductModal] = useState<{ product: Product | null; category?: string } | null>(null)
 
@@ -97,11 +101,11 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   }, [data.stores, store])
 
   useEffect(() => {
-    if (!menuOpen) return
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setMenuOpen(false)
+    if (!moreOpen) return
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setMoreOpen(false)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [menuOpen])
+  }, [moreOpen])
 
   const signOut = async () => {
     await supabase.auth.signOut()
@@ -155,7 +159,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const go = (section: Section) => {
     setActive(section)
     setVisit((current) => current + 1)
-    setMenuOpen(false)
+    setMoreOpen(false)
   }
   const blocked = !isAdmin && SECTIONS.some((section) => section.label === active && section.adminOnly)
 
@@ -208,12 +212,9 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
 
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
+      <aside className="sidebar">
         <div className="sidebar-top">
           <span className="brand">Mexcal</span>
-          <button className="icon-button only-mobile" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú">
-            <X />
-          </button>
         </div>
         <nav aria-label="Secciones">
           {SECTIONS.map(({ label }) => (
@@ -235,13 +236,9 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           </button>
         </div>
       </aside>
-      {menuOpen && <div className="sidebar-backdrop" onClick={() => setMenuOpen(false)} />}
 
       <main className="main">
         <header className="page-header">
-          <button className="icon-button only-mobile" onClick={() => setMenuOpen(true)} aria-label="Abrir menú">
-            <Menu />
-          </button>
           <h1>{active}</h1>
           {primaryAction && (
             <button className="button" onClick={primaryAction.run} disabled={primaryAction.disabled}>
@@ -322,11 +319,48 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
         {renderSection()}
       </main>
 
+      <nav className="bottom-nav" aria-label="Secciones">
+        {MOBILE_TABS.map((label) => (
+          <button key={label} onClick={() => go(label)} className={active === label ? 'active' : ''} aria-current={active === label ? 'page' : undefined}>
+            {label}
+            {label === 'Inventario' && lowStockCount > 0 && <span className="nav-dot" aria-label={`${lowStockCount} con stock bajo`} />}
+          </button>
+        ))}
+        <button
+          onClick={() => setMoreOpen(true)}
+          className={MORE_SECTIONS.includes(active) ? 'active' : ''}
+          aria-label="Más opciones"
+          aria-expanded={moreOpen}
+        >
+          <MoreHorizontal aria-hidden />
+        </button>
+      </nav>
+
+      {moreOpen && (
+        <div className="sheet-backdrop" onClick={() => setMoreOpen(false)}>
+          <div className="sheet" role="dialog" aria-modal="true" aria-label="Más opciones" onClick={(event) => event.stopPropagation()}>
+            {MORE_SECTIONS.map((label) => (
+              <button key={label} className={`sheet-item ${active === label ? 'active' : ''}`} onClick={() => go(label)}>
+                {label}
+              </button>
+            ))}
+            <div className="sheet-user">
+              <strong>{currentUser.name}</strong>
+              <span>{isAdmin ? 'Administrador' : 'Colaborador'}</span>
+            </div>
+            <button className="sheet-item" onClick={signOut}>
+              Cerrar sesión
+            </button>
+          </div>
+        </div>
+      )}
+
       {movementModalOpen && (
         <MovementModal
           products={data.products}
           stores={data.stores}
           tags={data.tags}
+          canCreateTags={isAdmin}
           initialStore={store}
           supabase={supabase}
           mutate={mutate}
@@ -338,6 +372,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           products={productionProducts}
           storeNames={storeNames}
           tags={data.tags}
+          canCreateTags={isAdmin}
           initialStore={store}
           supabase={supabase}
           mutate={mutate}
