@@ -40,9 +40,9 @@ export function Dashboard({ products, movements, productsById, storeNames, categ
   return (
     <>
       <section className="stats" aria-label="Resumen de inventario">
-        <Stat icon={Boxes} label="Productos" value={String(products.length)} />
-        <Stat icon={TriangleAlert} label="Stock bajo" value={String(lowStock.length)} highlight={lowStock.length > 0} />
-        <Stat icon={PackageX} label="Agotados" value={String(outOfStock)} highlight={outOfStock > 0} />
+        <Stat icon={Boxes} label="Productos" value={String(products.length)} onClick={() => go('Inventario')} />
+        <Stat icon={TriangleAlert} label="Stock bajo" value={String(lowStock.length)} tone={lowStock.length > 0 ? 'low' : 'ok'} onClick={() => go('Inventario')} />
+        <Stat icon={PackageX} label="Agotados" value={String(outOfStock)} tone={outOfStock > 0 ? 'out' : 'ok'} onClick={() => go('Inventario')} />
         <Stat icon={Wallet} label="Valor del inventario" value={formatCurrency(inventoryValue(products))} />
       </section>
 
@@ -65,15 +65,16 @@ export function Dashboard({ products, movements, productsById, storeNames, categ
   )
 }
 
-function Stat({ icon: Icon, label, value, highlight = false }: { icon: LucideIcon; label: string; value: string; highlight?: boolean }) {
+function Stat({ icon: Icon, label, value, tone, onClick }: { icon: LucideIcon; label: string; value: string; tone?: 'ok' | 'low' | 'out'; onClick?: () => void }) {
+  const Tag = onClick ? 'button' : 'div'
   return (
-    <div className={`stat ${highlight ? 'stat-highlight' : ''}`}>
+    <Tag className={`stat ${tone ? `stat-${tone}` : ''}`} onClick={onClick} {...(onClick ? { type: 'button' as const } : {})}>
       <span className="stat-label">
         <Icon aria-hidden size={16} />
         {label}
       </span>
       <strong>{value}</strong>
-    </div>
+    </Tag>
   )
 }
 
@@ -159,7 +160,7 @@ function ProductTable({ products, storeNames, categoryNames, onEdit, onDelete }:
                   <span className="muted">{categoryNames.get(product.category_id ?? '') ?? 'Sin categoría'}</span>
                 </td>
                 <td>{storeNames.get(product.store_id) ?? '—'}</td>
-                <td className="num">{product.stock}</td>
+                <td className={`num stock-${status.tone}`}>{product.stock}</td>
                 <td className="num">{product.min_stock}</td>
                 <td className="num">{formatCurrency(product.stock * product.unit_price)}</td>
                 <td>
@@ -411,8 +412,8 @@ export function AnalyticsView({ movements, productsById, storeNames }: CommonPro
         <>
           <section className="stats" aria-label="Resumen del periodo">
             <Stat icon={ArrowLeftRight} label="Movimientos" value={String(inRange.length)} />
-            <Stat icon={ArrowDownLeft} label="Unidades de entrada" value={String(unitsIn)} />
-            <Stat icon={ArrowUpRight} label="Unidades de salida" value={String(unitsOut)} />
+            <Stat icon={ArrowDownLeft} label="Unidades de entrada" value={String(unitsIn)} tone="ok" />
+            <Stat icon={ArrowUpRight} label="Unidades de salida" value={String(unitsOut)} tone="out" />
           </section>
 
           <section className="panel">
