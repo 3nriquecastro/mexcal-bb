@@ -54,6 +54,9 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
 .button-secondary { background: var(--white); color: var(--black); }
 .button-secondary:hover:not(:disabled) { background: var(--gray-100); }
 .button-block { width: 100%; }
+.button-small { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; width: fit-content; margin-top: 2px; padding: 0 8px; border: 1px solid var(--gray-300); border-radius: 999px; color: var(--gray-600); font-size: 12px; }
+.empty .button { margin-top: 4px; }
 .link-button { border: 0; padding: 0; background: none; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .icon-button { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: var(--radius); background: none; }
 .icon-button:hover { background: var(--gray-100); }
@@ -127,7 +130,8 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
 .two-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .two-columns > .panel + .panel { margin-top: 0; }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px; color: var(--gray-600); text-align: center; }
-.empty svg { color: var(--gray-300); }
+.empty > svg { color: var(--gray-300); }
+.simple-list .chip { display: flex; }
 .muted { display: block; color: var(--gray-600); font-size: 12px; }
 
 /* Indicadores */
