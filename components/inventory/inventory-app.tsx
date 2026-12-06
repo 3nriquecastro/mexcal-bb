@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChefHat, LogOut, MoreHorizontal, Plus, Search, X } from 'lucide-react'
+import { ChefHat, LogOut, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { SECTION_ICONS } from './icons'
 import { createClient } from '@/lib/supabase/client'
 import { deleteRow, loadInventory, translateError } from './data'
@@ -57,6 +57,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const [visit, setVisit] = useState(0)
   const [batchModalOpen, setBatchModalOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [movementModalOpen, setMovementModalOpen] = useState(false)
   const [productModal, setProductModal] = useState<{ product: Product | null; category?: string } | null>(null)
 
@@ -74,6 +75,12 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  const manualRefresh = async () => {
+    setRefreshing(true)
+    await refresh()
+    setRefreshing(false)
+  }
 
   /** Ejecuta una mutación y recarga los datos. Devuelve el mensaje de error o null. */
   const mutate = useCallback<Mutate>(
@@ -247,6 +254,16 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
 
       <main className="main">
         <header className="page-header">
+          <button
+            type="button"
+            className={`icon-button refresh-button ${refreshing ? 'spinning' : ''}`}
+            onClick={() => void manualRefresh()}
+            disabled={refreshing}
+            aria-label="Actualizar datos"
+            title="Actualizar datos"
+          >
+            <RefreshCw aria-hidden size={18} />
+          </button>
           <h1>{active}</h1>
           {primaryAction && (
             <button className="button" onClick={primaryAction.run} disabled={primaryAction.disabled}>
@@ -305,7 +322,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
         )}
 
         {error && (
-          <div className="notice" role="alert">
+          <div className="notice notice-error" role="alert">
             <span>{error}</span>
             <button className="icon-button" onClick={() => setError(null)} aria-label="Cerrar aviso" title="Cerrar">
               <X aria-hidden size={18} />

@@ -226,7 +226,7 @@ export function MovementModal({
           {MOVEMENT_TYPES.filter((item) => item.value !== 'produccion').map((item) => {
             const Icon = TYPE_ICONS[item.value]
             return (
-              <button type="button" key={item.value} aria-pressed={type === item.value} className={`choice ${type === item.value ? 'selected' : ''}`} onClick={() => setType(item.value)}>
+              <button type="button" key={item.value} aria-pressed={type === item.value} className={`choice choice-${item.value} ${type === item.value ? 'selected' : ''}`} onClick={() => setType(item.value)}>
                 <Icon aria-hidden size={20} />
                 {item.value === 'ajuste' ? 'Ajuste' : item.label}
               </button>
