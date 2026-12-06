@@ -318,6 +318,7 @@ export function ProductModal({
           {categories.map((category) => (
             <option key={category.id} value={category.id}>
               {category.name}
+              {category.is_production ? ' · producción' : ''}
             </option>
           ))}
         </select>
@@ -365,10 +366,12 @@ export function ProductModal({
 }
 
 export function BatchModal({
-  products, storeNames, tags, canCreateTags, initialStore, supabase, mutate, onClose,
+  products, storeNames, tags, canCreateTags, initialStore, initialProduct, supabase, mutate, onClose,
 }: {
   /** Productos de categorías de producción. */
   products: Product[]
+  /** Producto preseleccionado al abrir desde la lista de producción. */
+  initialProduct?: string
   storeNames: Map<string, string>
   tags: Tag[]
   canCreateTags: boolean
@@ -379,7 +382,7 @@ export function BatchModal({
 }) {
   const options = initialStore === ALL_STORES ? products : products.filter((product) => product.store_id === initialStore)
   const today = toDateInput(new Date())
-  const [productId, setProductId] = useState(options[0]?.id ?? '')
+  const [productId, setProductId] = useState(options.some((product) => product.id === initialProduct) ? initialProduct! : (options[0]?.id ?? ''))
   const [quantity, setQuantity] = useState('1')
   const [container, setContainer] = useState<Container>('bac')
   const [preparedOn, setPreparedOn] = useState(today)

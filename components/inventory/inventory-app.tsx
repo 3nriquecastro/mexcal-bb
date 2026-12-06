@@ -55,7 +55,8 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const [stockFilter, setStockFilter] = useState<StockFilter>('all')
   const [tagFilter, setTagFilter] = useState<string>(ALL_TAGS)
   const [visit, setVisit] = useState(0)
-  const [batchModalOpen, setBatchModalOpen] = useState(false)
+  // null = cerrado; '' = sin producto preseleccionado; id = producto elegido desde la lista.
+  const [batchModal, setBatchModal] = useState<string | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [movementModalOpen, setMovementModalOpen] = useState(false)
@@ -140,6 +141,10 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
     )
   }, [storeProducts, search, categoryNames, categoryFilter, stockFilter])
   const productionProducts = useMemo(() => data.products.filter((product) => productionCategories.has(product.category_id ?? '')), [data.products, productionCategories])
+  const storeProductionProducts = useMemo(
+    () => productionProducts.filter((product) => store === ALL_STORES || product.store_id === store),
+    [productionProducts, store],
+  )
   const visibleBatches = useMemo(
     () =>
       data.batches.filter(
@@ -195,7 +200,23 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
       case 'Movimientos':
         return <MovementsView {...common} movements={taggedMovements} />
       case 'Producción':
-        return <ProductionView batches={visibleBatches} productsById={productsById} storeNames={storeNames} onDelete={isAdmin ? deleteBatch : undefined} />
+        return (
+          <ProductionView
+            batches={visibleBatches}
+            products={storeProductionProducts}
+            allBatches={data.batches}
+            categories={data.categories}
+            productsById={productsById}
+            storeNames={storeNames}
+            categoryNames={categoryNames}
+            filteredByStore={store !== ALL_STORES}
+            isAdmin={isAdmin}
+            onRegister={(product) => setBatchModal(product.id)}
+            onAddProduct={(category) => setProductModal({ product: null, category })}
+            onConfigure={() => go('Configuración')}
+            onDelete={isAdmin ? deleteBatch : undefined}
+          />
+        )
       case 'Análisis':
         return <AnalyticsView {...common} />
       case 'Productos':
@@ -213,7 +234,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
     : active === 'Productos'
       ? { label: 'Añadir producto', icon: Plus, run: () => setProductModal({ product: null }), disabled: false }
       : active === 'Producción'
-        ? { label: 'Registrar producción', icon: ChefHat, run: () => setBatchModalOpen(true), disabled: false }
+        ? { label: 'Registrar producción', icon: ChefHat, run: () => setBatchModal(''), disabled: false }
         : active === 'Resumen' || active === 'Inventario' || active === 'Movimientos'
           ? { label: 'Registrar movimiento', icon: Plus, run: () => setMovementModalOpen(true), disabled: !data.products.length }
           : null
@@ -406,7 +427,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           onClose={() => setMovementModalOpen(false)}
         />
       )}
-      {batchModalOpen && (
+      {batchModal !== null && (
         <BatchModal
           products={productionProducts}
           storeNames={storeNames}
@@ -415,7 +436,8 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           initialStore={store}
           supabase={supabase}
           mutate={mutate}
-          onClose={() => setBatchModalOpen(false)}
+          initialProduct={batchModal}
+          onClose={() => setBatchModal(null)}
         />
       )}
       {productModal && isAdmin && (

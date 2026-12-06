@@ -4,7 +4,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   ArrowDownLeft, ArrowRight, ArrowUpRight, ArrowLeftRight, Boxes, ChefHat, CircleCheck, CircleX, Inbox, Lock, PackageX, Pencil, Plus, Save, Tags, Store as StoreIcon,
-  Trash2, TriangleAlert, Wallet, Layers, X, type LucideIcon,
+  Settings, Trash2, TriangleAlert, Wallet, Layers, X, type LucideIcon,
 } from 'lucide-react'
 import { deleteRow, upsertRow } from './data'
 import {
@@ -233,63 +233,186 @@ export function MovementsView({ movements, productsById, storeNames }: CommonPro
 
 /* Producción --------------------------------------------------------- */
 
-export function ProductionView({ batches, productsById, storeNames, onDelete }: {
+export function ProductionView({
+  batches, products, allBatches, categories, productsById, storeNames, categoryNames, filteredByStore, isAdmin, onRegister, onAddProduct, onConfigure, onDelete,
+}: {
   batches: ProductionBatch[]
+  /** Productos de categorías de producción en la sucursal seleccionada. */
+  products: Product[]
+  allBatches: ProductionBatch[]
+  categories: Category[]
   productsById: Map<string, Product>
   storeNames: Map<string, string>
+  categoryNames: Map<string, string>
+  filteredByStore: boolean
+  isAdmin: boolean
+  onRegister: (product: Product) => void
+  onAddProduct: (categoryId: string) => void
+  onConfigure: () => void
   onDelete?: (batch: ProductionBatch) => void
 }) {
+  // Último lote y lotes vigentes de cada producto (los lotes llegan del más reciente al más antiguo).
+  const { lastBatch, activeCount } = useMemo(() => {
+    const today = toDateInput(new Date())
+    const last = new Map<string, ProductionBatch>()
+    const active = new Map<string, number>()
+    for (const batch of allBatches) {
+      if (!last.has(batch.product_id)) last.set(batch.product_id, batch)
+      if (batch.consume_by >= today) active.set(batch.product_id, (active.get(batch.product_id) ?? 0) + 1)
+    }
+    return { lastBatch: last, activeCount: active }
+  }, [allBatches])
+  const productionCategories = categories.filter((category) => category.is_production)
+
+  const emptyProducts = () => {
+    if (!productionCategories.length) {
+      return (
+        <div className="empty">
+          <Inbox aria-hidden size={28} />
+          <span>
+            Ninguna categoría está marcada como <strong>De producción</strong>.{' '}
+            {isAdmin ? 'Edita la categoría en Configuración y activa esa casilla para que sus productos aparezcan aquí.' : 'Pide al administrador que la marque en Configuración.'}
+          </span>
+          {isAdmin && (
+            <button className="button button-secondary" onClick={onConfigure}>
+              <Settings aria-hidden size={18} />
+              Ir a Configuración
+            </button>
+          )}
+        </div>
+      )
+    }
+    return (
+      <div className="empty">
+        <Inbox aria-hidden size={28} />
+        <span>
+          {filteredByStore ? 'Esta sucursal no tiene' : 'Aún no hay'} productos en {productionCategories.length === 1 ? 'la categoría' : 'las categorías'}{' '}
+          {productionCategories.map((category) => category.name).join(', ')}.
+        </span>
+        {isAdmin && (
+          <button className="button button-secondary" onClick={() => onAddProduct(productionCategories[0].id)}>
+            <Plus aria-hidden size={18} />
+            Añadir producto de producción
+          </button>
+        )}
+      </div>
+    )
+  }
+
   return (
-    <section className="panel">
-      <PanelHeader icon={ChefHat} title="Lotes de producción" subtitle={plural(batches.length, 'lote', 'lotes')} />
-      {batches.length ? (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Producto</th>
-                <th>Sucursal</th>
-                <th>Cantidad</th>
-                <th>Preparación</th>
-                <th>Consumo</th>
-                <th>Estado</th>
-                {onDelete && <th aria-label="Acciones" />}
-              </tr>
-            </thead>
-            <tbody>
-              {batches.map((batch) => {
-                const status = batchStatus(batch.consume_by)
-                return (
-                  <tr key={batch.id}>
-                    <td>
-                      <strong>{productsById.get(batch.product_id)?.name ?? 'Producto eliminado'}</strong>
-                      {batch.tags.length > 0 && <span className="muted">{batch.tags.join(' ')}</span>}
-                      {batch.created_by_email && <span className="muted">{batch.created_by_email}</span>}
-                    </td>
-                    <td>{storeNames.get(batch.store_id) ?? '—'}</td>
-                    <td>{formatContainer(batch.quantity, batch.container)}</td>
-                    <td>{formatDay(batch.prepared_on)}</td>
-                    <td>{formatDay(batch.consume_by)}</td>
-                    <td>
-                      <StatusBadge tone={status.tone} label={status.label} />
-                    </td>
-                    {onDelete && (
+    <div className="stack">
+      <section className="panel">
+        <PanelHeader icon={ChefHat} title="Productos de producción" subtitle={plural(products.length, 'producto', 'productos')} />
+        {products.length ? (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th>Sucursal</th>
+                  <th>Último lote</th>
+                  <th>Lotes vigentes</th>
+                  <th aria-label="Acciones" />
+                </tr>
+              </thead>
+              <tbody>
+                {products.map((product) => {
+                  const last = lastBatch.get(product.id)
+                  const active = activeCount.get(product.id) ?? 0
+                  return (
+                    <tr key={product.id}>
+                      <td>
+                        <strong>{product.name}</strong>
+                        <span className="muted">{categoryNames.get(product.category_id ?? '') ?? 'Sin categoría'}</span>
+                      </td>
+                      <td>{storeNames.get(product.store_id) ?? '—'}</td>
+                      <td>
+                        {last ? (
+                          <>
+                            {formatDay(last.prepared_on)}
+                            <span className="muted">{formatContainer(last.quantity, last.container)}</span>
+                          </>
+                        ) : (
+                          <span className="muted">Sin lotes</span>
+                        )}
+                      </td>
+                      <td>
+                        {active ? (
+                          <StatusBadge tone="ok" label={plural(active, 'lote vigente', 'lotes vigentes')} />
+                        ) : (
+                          <StatusBadge tone={last ? 'out' : 'low'} label={last ? 'Sin lotes vigentes' : 'Sin producir'} />
+                        )}
+                      </td>
                       <td>
                         <div className="row-actions">
-                          <IconAction icon={Trash2} label="Eliminar lote" onClick={() => onDelete(batch)} />
+                          <button className="button button-secondary button-small" onClick={() => onRegister(product)}>
+                            <ChefHat aria-hidden size={16} />
+                            Registrar
+                          </button>
                         </div>
                       </td>
-                    )}
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <Empty text="Aún no hay producción registrada." />
-      )}
-    </section>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          emptyProducts()
+        )}
+      </section>
+
+      <section className="panel">
+        <PanelHeader icon={Layers} title="Lotes de producción" subtitle={plural(batches.length, 'lote', 'lotes')} />
+        {batches.length ? (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th>Sucursal</th>
+                  <th>Cantidad</th>
+                  <th>Preparación</th>
+                  <th>Consumo</th>
+                  <th>Estado</th>
+                  {onDelete && <th aria-label="Acciones" />}
+                </tr>
+              </thead>
+              <tbody>
+                {batches.map((batch) => {
+                  const status = batchStatus(batch.consume_by)
+                  return (
+                    <tr key={batch.id}>
+                      <td>
+                        <strong>{productsById.get(batch.product_id)?.name ?? 'Producto eliminado'}</strong>
+                        {batch.tags.length > 0 && <span className="muted">{batch.tags.join(' ')}</span>}
+                        {batch.created_by_email && <span className="muted">{batch.created_by_email}</span>}
+                      </td>
+                      <td>{storeNames.get(batch.store_id) ?? '—'}</td>
+                      <td>{formatContainer(batch.quantity, batch.container)}</td>
+                      <td>{formatDay(batch.prepared_on)}</td>
+                      <td>{formatDay(batch.consume_by)}</td>
+                      <td>
+                        <StatusBadge tone={status.tone} label={status.label} />
+                      </td>
+                      {onDelete && (
+                        <td>
+                          <div className="row-actions">
+                            <IconAction icon={Trash2} label="Eliminar lote" onClick={() => onDelete(batch)} />
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty text="Aún no hay producción registrada." />
+        )}
+      </section>
+    </div>
   )
 }
 
@@ -567,7 +690,7 @@ function CategoriesSettings({ categories, supabase, mutate }: { categories: Cate
             <li key={category.id}>
               <span>
                 {category.name}
-                {category.is_production && <span className="muted">De producción</span>}
+                {category.is_production && <span className="chip"><ChefHat aria-hidden size={12} />De producción</span>}
               </span>
               <span className="row-actions">
                 <IconAction
