@@ -11,7 +11,7 @@ import {
   batchStatus, normalizeTag, formatContainer, formatCompactCurrency, formatCurrency, formatDay, formatShortDay, formatMovementTime, isLowStock, movementDetail, movementMeta, productStatus, toDateInput,
 } from './format'
 import type { Mutate } from './modals'
-import type { Category, Movement, Product, ProductionBatch, Store, Tag } from './types'
+import type { Category, Movement, Product, ProductionBatch, StockFilter, Store, Tag } from './types'
 
 type CommonProps = {
   products: Product[]
@@ -33,22 +33,28 @@ const inventoryValue = (products: Product[]) => products.reduce((total, product)
 
 /* Resumen ------------------------------------------------------------ */
 
-export function Dashboard({ products, movements, productsById, storeNames, categoryNames, go }: CommonProps & { go: (section: 'Inventario' | 'Movimientos') => void }) {
+export function Dashboard({ products, movements, productsById, storeNames, categoryNames, go, openInventory }: CommonProps & {
+  go: (section: 'Inventario' | 'Movimientos') => void
+  /** Abre Inventario con el filtro de existencias de la tarjeta tocada. */
+  openInventory: (filter: StockFilter) => void
+}) {
+  // Por reponer: debajo del mínimo (incluye agotados). Cada tarjeta cuenta lo mismo que muestra su filtro.
   const lowStock = products.filter(isLowStock)
-  const outOfStock = products.filter((product) => product.stock <= 0).length
+  const lowOnly = products.filter((product) => productStatus(product).tone === 'low').length
+  const outOfStock = products.filter((product) => productStatus(product).tone === 'out').length
 
   return (
     <>
       <section className="stats" aria-label="Resumen de inventario">
-        <Stat icon={Boxes} label="Productos" value={String(products.length)} onClick={() => go('Inventario')} />
-        <Stat icon={TriangleAlert} label="Stock bajo" short="Bajo" value={String(lowStock.length)} tone={lowStock.length > 0 ? 'low' : 'ok'} onClick={() => go('Inventario')} />
-        <Stat icon={PackageX} label="Agotados" value={String(outOfStock)} tone={outOfStock > 0 ? 'out' : 'ok'} onClick={() => go('Inventario')} />
+        <Stat icon={Boxes} label="Productos" value={String(products.length)} onClick={() => openInventory('all')} />
+        <Stat icon={TriangleAlert} label="Stock bajo" short="Bajo" value={String(lowOnly)} tone={lowOnly > 0 ? 'low' : 'ok'} onClick={() => openInventory('low')} />
+        <Stat icon={PackageX} label="Agotados" value={String(outOfStock)} tone={outOfStock > 0 ? 'out' : 'ok'} onClick={() => openInventory('out')} />
         <Stat icon={Wallet} label="Valor del inventario" short="Valor" value={formatCurrency(inventoryValue(products))} shortValue={formatCompactCurrency(inventoryValue(products))} />
       </section>
 
       <div className="stack">
         <section className="panel">
-          <PanelHeader icon={TriangleAlert} title="Stock bajo" action={<LinkAction label="Ver inventario" onClick={() => go('Inventario')} />} />
+          <PanelHeader icon={TriangleAlert} title="Por reponer" subtitle="Debajo del mínimo" action={<LinkAction label="Ver inventario" onClick={() => go('Inventario')} />} />
           {lowStock.length ? (
             <ProductTable products={lowStock} storeNames={storeNames} categoryNames={categoryNames} />
           ) : (
