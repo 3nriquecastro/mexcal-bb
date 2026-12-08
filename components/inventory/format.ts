@@ -5,6 +5,12 @@ const time = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digi
 const date = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export const formatCurrency = (value: number) => currency.format(value)
+const compactCurrency = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', notation: 'compact', maximumFractionDigits: 1 })
+/** Moneda abreviada para espacios reducidos, ej. $12.3 mil. */
+export const formatCompactCurrency = (value: number) => compactCurrency.format(value)
+const shortDay = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short' })
+/** Fecha sin año, ej. 28 nov. */
+export const formatShortDay = (iso: string) => shortDay.format(new Date(`${iso}T00:00:00`))
 
 export function formatMovementTime(iso: string) {
   const value = new Date(iso)

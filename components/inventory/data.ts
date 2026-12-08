@@ -61,6 +61,18 @@ export async function upsertRow(supabase: SupabaseClient, table: Table, values: 
   check(await query)
 }
 
+/** Inserta un registro y devuelve su id. */
+export async function insertRow(supabase: SupabaseClient, table: Table, values: Record<string, unknown>): Promise<string> {
+  return check<{ id: string }>(await supabase.from(table).insert(values).select('id').single()).id
+}
+
+/** Devuelve la categoría con ese nombre (sin distinguir mayúsculas) o la crea. */
+export async function findOrCreateCategory(supabase: SupabaseClient, name: string, isProduction: boolean): Promise<string> {
+  const existing = check<{ id: string; name: string }[]>(await supabase.from('categories').select('id, name'))
+  const match = existing.find((item) => item.name.trim().toLowerCase() === name.toLowerCase())
+  return match ? match.id : insertRow(supabase, 'categories', { name, is_production: isProduction })
+}
+
 export async function deleteRow(supabase: SupabaseClient, table: Table, id: string) {
   check(await supabase.from(table).delete().eq('id', id))
 }

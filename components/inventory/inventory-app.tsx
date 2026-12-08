@@ -23,7 +23,7 @@ const SECTIONS = [
 ] as const
 
 const STOCK_FILTERS: { value: StockFilter; label: string }[] = [
-  { value: 'all', label: 'Todas las existencias' },
+  { value: 'all', label: 'Existencias' },
   { value: 'ok', label: 'Disponible' },
   { value: 'low', label: 'Stock bajo' },
   { value: 'out', label: 'Agotado' },
@@ -60,7 +60,8 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const [moreOpen, setMoreOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [movementModalOpen, setMovementModalOpen] = useState(false)
-  const [productModal, setProductModal] = useState<{ product: Product | null; category?: string } | null>(null)
+  // fromProduction: abierto desde Producción; al crear el producto se abre directo el registro de producción.
+  const [productModal, setProductModal] = useState<{ product: Product | null; category?: string; fromProduction?: boolean } | null>(null)
 
   const refresh = useCallback(async () => {
     try {
@@ -212,8 +213,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
             filteredByStore={store !== ALL_STORES}
             isAdmin={isAdmin}
             onRegister={(product) => setBatchModal(product.id)}
-            onAddProduct={(category) => setProductModal({ product: null, category })}
-            onConfigure={() => go('Configuración')}
+            onAddProduct={(category) => setProductModal({ product: null, category, fromProduction: true })}
             onDelete={isAdmin ? deleteBatch : undefined}
           />
         )
@@ -229,14 +229,30 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const showStoreFilter = !blocked && active !== 'Configuración'
   const showProductFilters = !blocked && (active === 'Inventario' || active === 'Productos')
   const showTagFilter = !blocked && (active === 'Movimientos' || active === 'Producción')
+  // Filtros activos entre los visibles en la sección actual.
+  const activeFilters =
+    Number(showStoreFilter && store !== ALL_STORES) +
+    Number(showTagFilter && tagFilter !== ALL_TAGS) +
+    Number(showProductFilters && categoryFilter !== ALL_CATEGORIES) +
+    Number(showProductFilters && stockFilter !== 'all') +
+    Number(showProductFilters && search.trim() !== '')
+  const clearFilters = () => {
+    if (showStoreFilter) setStore(ALL_STORES)
+    if (showTagFilter) setTagFilter(ALL_TAGS)
+    if (showProductFilters) {
+      setCategoryFilter(ALL_CATEGORIES)
+      setStockFilter('all')
+      setSearch('')
+    }
+  }
   const primaryAction = blocked
     ? null
     : active === 'Productos'
-      ? { label: 'Añadir producto', icon: Plus, run: () => setProductModal({ product: null }), disabled: false }
+      ? { label: 'Añadir producto', short: 'Añadir', icon: Plus, run: () => setProductModal({ product: null }), disabled: false }
       : active === 'Producción'
-        ? { label: 'Registrar producción', icon: ChefHat, run: () => setBatchModal(''), disabled: false }
+        ? { label: 'Registrar producción', short: 'Registrar', icon: ChefHat, run: () => setBatchModal(''), disabled: false }
         : active === 'Resumen' || active === 'Inventario' || active === 'Movimientos'
-          ? { label: 'Registrar movimiento', icon: Plus, run: () => setMovementModalOpen(true), disabled: !data.products.length }
+          ? { label: 'Registrar movimiento', short: 'Registrar', icon: Plus, run: () => setMovementModalOpen(true), disabled: !data.products.length }
           : null
 
   return (
@@ -286,29 +302,36 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
             <RefreshCw aria-hidden size={18} />
           </button>
           <h1>{active}</h1>
+          {showStoreFilter && (
+            <select aria-label="Sucursal" className={`filter-select header-filter ${store !== ALL_STORES ? 'is-active' : ''}`} value={store} onChange={(event) => setStore(event.target.value)}>
+              <option value={ALL_STORES}>Sucursales</option>
+              {data.stores.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          )}
           {primaryAction && (
-            <button className="button" onClick={primaryAction.run} disabled={primaryAction.disabled}>
+            <button className="button primary-action" onClick={primaryAction.run} disabled={primaryAction.disabled} aria-label={primaryAction.label}>
               <primaryAction.icon aria-hidden size={18} />
-              {primaryAction.label}
+              <span className="label-full">{primaryAction.label}</span>
+              <span className="label-short" aria-hidden>{primaryAction.short}</span>
             </button>
           )}
         </header>
 
-        {(showStoreFilter || showProductFilters || showTagFilter) && (
+        {(showProductFilters || showTagFilter) && (
           <div className="toolbar">
-            {showStoreFilter && (
-              <select aria-label="Sucursal" value={store} onChange={(event) => setStore(event.target.value)}>
-                <option value={ALL_STORES}>Todas las sucursales</option>
-                {data.stores.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
+            {showProductFilters && (
+              <label className="search-field">
+                <Search aria-hidden size={16} />
+                <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar" aria-label="Buscar productos" />
+              </label>
             )}
             {showTagFilter && (
-              <select aria-label="Etiqueta" value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}>
-                <option value={ALL_TAGS}>Todas las etiquetas</option>
+              <select aria-label="Etiqueta" className={`filter-select ${tagFilter !== ALL_TAGS ? 'is-active' : ''}`} value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}>
+                <option value={ALL_TAGS}>Etiquetas</option>
                 {tagOptions.map((name) => (
                   <option key={name} value={name}>
                     {name}
@@ -318,26 +341,28 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
             )}
             {showProductFilters && (
               <>
-                <select aria-label="Categoría" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
-                  <option value={ALL_CATEGORIES}>Todas las categorías</option>
+                <select aria-label="Categoría" className={`filter-select ${categoryFilter !== ALL_CATEGORIES ? 'is-active' : ''}`} value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
+                  <option value={ALL_CATEGORIES}>Categorías</option>
                   {data.categories.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.name}
                     </option>
                   ))}
                 </select>
-                <select aria-label="Existencias" value={stockFilter} onChange={(event) => setStockFilter(event.target.value as StockFilter)}>
+                <select aria-label="Existencias" className={`filter-select ${stockFilter !== 'all' ? 'is-active' : ''}`} value={stockFilter} onChange={(event) => setStockFilter(event.target.value as StockFilter)}>
                   {STOCK_FILTERS.map((item) => (
                     <option key={item.value} value={item.value}>
                       {item.label}
                     </option>
                   ))}
                 </select>
-                <label className="search-field">
-                  <Search aria-hidden size={16} />
-                  <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nombre" aria-label="Buscar productos" />
-                </label>
               </>
+            )}
+            {activeFilters > 0 && (
+              <button type="button" className="filter-clear" onClick={clearFilters} aria-label="Limpiar filtros" title="Limpiar filtros">
+                <X aria-hidden size={16} />
+                <span className="label-full">Limpiar</span>
+              </button>
             )}
           </div>
         )}
@@ -444,6 +469,10 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
         <ProductModal
           product={productModal.product}
           defaultCategory={productModal.category}
+          preferProduction={productModal.fromProduction}
+          onCreated={(id, isProduction) => {
+            if (productModal.fromProduction && isProduction) setBatchModal(id)
+          }}
           defaultStore={store !== ALL_STORES ? store : data.stores[0]?.id}
           stores={data.stores}
           categories={data.categories}
