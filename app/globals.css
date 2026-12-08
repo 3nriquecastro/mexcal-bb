@@ -227,7 +227,13 @@ td strong { display: block; font-weight: 600; }
 .modal-header h2 { font-size: 18px; font-weight: 700; }
 .modal-header p { margin-top: 2px; color: var(--gray-600); font-size: 13px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.form-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.form-grid > label { min-width: 0; }
+/* iOS da a los campos de fecha un ancho mínimo propio que los saca del formulario */
+input[type="date"] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; }
+input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+.inline-link { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; width: fit-content; text-align: left; padding: 2px 0; border: 0; background: none; font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .field-hint { color: var(--gray-600); font-size: 12px; font-weight: 400; }
 .field-warning { color: var(--orange); font-weight: 600; }
 .new-category { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px dashed var(--gray-300); border-radius: var(--radius); background: var(--gray-100); }

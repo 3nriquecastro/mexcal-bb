@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChefHat, LogOut, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { SECTION_ICONS } from './icons'
@@ -58,10 +58,13 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   // null = cerrado; '' = sin producto preseleccionado; id = producto elegido desde la lista.
   const [batchModal, setBatchModal] = useState<string | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
+  const productCreated = useRef(false)
   const [refreshing, setRefreshing] = useState(false)
-  const [movementModalOpen, setMovementModalOpen] = useState(false)
+  // null = cerrado; '' = sin producto preseleccionado; id = producto elegido.
+  const [movementModal, setMovementModal] = useState<string | null>(null)
   // fromProduction: abierto desde Producción; al crear el producto se abre directo el registro de producción.
-  const [productModal, setProductModal] = useState<{ product: Product | null; category?: string; fromProduction?: boolean } | null>(null)
+  // returnTo: formulario desde el que se abrió el alta; al guardar o cancelar se vuelve a él.
+  const [productModal, setProductModal] = useState<{ product: Product | null; category?: string; fromProduction?: boolean; returnTo?: 'batch' | 'movement' } | null>(null)
 
   const refresh = useCallback(async () => {
     try {
@@ -177,6 +180,17 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   }
   const blocked = !isAdmin && SECTIONS.some((section) => section.label === active && section.adminOnly)
 
+  /** Cambia del formulario de movimiento o producción al alta de producto. */
+  const openProductFrom = (origin: 'batch' | 'movement') => {
+    if (origin === 'batch') {
+      setBatchModal(null)
+      setProductModal({ product: null, category: data.categories.find((item) => item.is_production)?.id, fromProduction: true, returnTo: 'batch' })
+    } else {
+      setMovementModal(null)
+      setProductModal({ product: null, returnTo: 'movement' })
+    }
+  }
+
   const deleteBatch = (batch: ProductionBatch) => {
     if (!window.confirm('¿Eliminar este lote de producción?')) return
     void mutate(() => deleteRow(supabase, 'production_batches', batch.id))
@@ -252,7 +266,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
       : active === 'Producción'
         ? { label: 'Registrar producción', short: 'Registrar', icon: ChefHat, run: () => setBatchModal(''), disabled: false }
         : active === 'Resumen' || active === 'Inventario' || active === 'Movimientos'
-          ? { label: 'Registrar movimiento', short: 'Registrar', icon: Plus, run: () => setMovementModalOpen(true), disabled: !data.products.length }
+          ? { label: 'Registrar movimiento', short: 'Registrar', icon: Plus, run: () => setMovementModal(''), disabled: false }
           : null
 
   return (
@@ -440,16 +454,18 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
         </div>
       )}
 
-      {movementModalOpen && (
+      {movementModal !== null && (
         <MovementModal
           products={data.products}
           stores={data.stores}
           tags={data.tags}
           canCreateTags={isAdmin}
           initialStore={store}
+          initialProduct={movementModal}
+          onCreateProduct={isAdmin ? () => openProductFrom('movement') : undefined}
           supabase={supabase}
           mutate={mutate}
-          onClose={() => setMovementModalOpen(false)}
+          onClose={() => setMovementModal(null)}
         />
       )}
       {batchModal !== null && (
@@ -462,6 +478,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           supabase={supabase}
           mutate={mutate}
           initialProduct={batchModal}
+          onCreateProduct={isAdmin ? () => openProductFrom('batch') : undefined}
           onClose={() => setBatchModal(null)}
         />
       )}
@@ -471,14 +488,23 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           defaultCategory={productModal.category}
           preferProduction={productModal.fromProduction}
           onCreated={(id, isProduction) => {
-            if (productModal.fromProduction && isProduction) setBatchModal(id)
+            productCreated.current = true
+            if (productModal.returnTo === 'movement') setMovementModal(id)
+            // Desde Registrar producción siempre se vuelve; desde el panel, solo si quedó como producto de producción.
+            else if (productModal.returnTo === 'batch' || (productModal.fromProduction && isProduction)) setBatchModal(isProduction ? id : '')
           }}
           defaultStore={store !== ALL_STORES ? store : data.stores[0]?.id}
           stores={data.stores}
           categories={data.categories}
           supabase={supabase}
           mutate={mutate}
-          onClose={() => setProductModal(null)}
+          onClose={() => {
+            // Si se abrió desde otro formulario y se canceló, vuelve a ese formulario.
+            if (!productCreated.current && productModal.returnTo === 'batch') setBatchModal('')
+            if (!productCreated.current && productModal.returnTo === 'movement') setMovementModal('')
+            productCreated.current = false
+            setProductModal(null)
+          }}
         />
       )}
     </div>
