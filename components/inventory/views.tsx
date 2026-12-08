@@ -69,10 +69,8 @@ function Stat({ icon: Icon, label, value, tone, onClick }: { icon: LucideIcon; l
   const Tag = onClick ? 'button' : 'div'
   return (
     <Tag className={`stat ${tone ? `stat-${tone}` : ''}`} onClick={onClick} {...(onClick ? { type: 'button' as const } : {})}>
-      <span className="stat-label">
-        <Icon aria-hidden size={16} />
-        {label}
-      </span>
+      <Icon aria-hidden className="stat-icon" />
+      <span className="stat-label">{label}</span>
       <strong>{value}</strong>
     </Tag>
   )
@@ -155,19 +153,19 @@ function ProductTable({ products, storeNames, categoryNames, onEdit, onDelete }:
             const status = productStatus(product)
             return (
               <tr key={product.id}>
-                <td>
+                <td className="c-main">
                   <strong>{product.name}</strong>
                   <span className="muted">{categoryNames.get(product.category_id ?? '') ?? 'Sin categoría'}</span>
                 </td>
-                <td>{storeNames.get(product.store_id) ?? '—'}</td>
-                <td className={`num stock-${status.tone}`}>{product.stock}</td>
-                <td className="num">{product.min_stock}</td>
-                <td className="num">{formatCurrency(product.stock * product.unit_price)}</td>
-                <td>
+                <td className="c-detail">{storeNames.get(product.store_id) ?? '—'}</td>
+                <td className={`num c-top stock-${status.tone}`} data-label="existencias">{product.stock}</td>
+                <td className="num c-detail" data-label="Mín.">{product.min_stock}</td>
+                <td className="num c-detail" data-label="Valor">{formatCurrency(product.stock * product.unit_price)}</td>
+                <td className="c-top">
                   <StatusBadge tone={status.tone} label={status.label} />
                 </td>
                 {onEdit && (
-                  <td>
+                  <td className="c-end">
                     <div className="row-actions">
                       <IconAction icon={Pencil} label={`Editar ${product.name}`} onClick={() => onEdit(product)} />
                       <IconAction icon={Trash2} label={`Eliminar ${product.name}`} onClick={() => onDelete?.(product)} />
@@ -321,12 +319,12 @@ export function ProductionView({
                   const active = activeCount.get(product.id) ?? 0
                   return (
                     <tr key={product.id}>
-                      <td>
+                      <td className="c-main">
                         <strong>{product.name}</strong>
                         <span className="muted">{categoryNames.get(product.category_id ?? '') ?? 'Sin categoría'}</span>
                       </td>
-                      <td>{storeNames.get(product.store_id) ?? '—'}</td>
-                      <td>
+                      <td className="c-detail">{storeNames.get(product.store_id) ?? '—'}</td>
+                      <td className="c-detail" data-label="Último lote">
                         {last ? (
                           <>
                             {formatDay(last.prepared_on)}
@@ -336,14 +334,14 @@ export function ProductionView({
                           <span className="muted">Sin lotes</span>
                         )}
                       </td>
-                      <td>
+                      <td className="c-top">
                         {active ? (
                           <StatusBadge tone="ok" label={plural(active, 'lote vigente', 'lotes vigentes')} />
                         ) : (
                           <StatusBadge tone={last ? 'out' : 'low'} label={last ? 'Sin lotes vigentes' : 'Sin producir'} />
                         )}
                       </td>
-                      <td>
+                      <td className="c-end">
                         <div className="row-actions">
                           <button className="button button-secondary button-small" onClick={() => onRegister(product)}>
                             <ChefHat aria-hidden size={16} />
@@ -383,20 +381,20 @@ export function ProductionView({
                   const status = batchStatus(batch.consume_by)
                   return (
                     <tr key={batch.id}>
-                      <td>
+                      <td className="c-main">
                         <strong>{productsById.get(batch.product_id)?.name ?? 'Producto eliminado'}</strong>
                         {batch.tags.length > 0 && <span className="muted">{batch.tags.join(' ')}</span>}
                         {batch.created_by_email && <span className="muted">{batch.created_by_email}</span>}
                       </td>
-                      <td>{storeNames.get(batch.store_id) ?? '—'}</td>
-                      <td>{formatContainer(batch.quantity, batch.container)}</td>
-                      <td>{formatDay(batch.prepared_on)}</td>
-                      <td>{formatDay(batch.consume_by)}</td>
-                      <td>
+                      <td className="c-detail">{storeNames.get(batch.store_id) ?? '—'}</td>
+                      <td className="c-detail">{formatContainer(batch.quantity, batch.container)}</td>
+                      <td className="c-detail" data-label="Prep.">{formatDay(batch.prepared_on)}</td>
+                      <td className="c-detail" data-label="Consumo">{formatDay(batch.consume_by)}</td>
+                      <td className="c-top">
                         <StatusBadge tone={status.tone} label={status.label} />
                       </td>
                       {onDelete && (
-                        <td>
+                        <td className="c-end">
                           <div className="row-actions">
                             <IconAction icon={Trash2} label="Eliminar lote" onClick={() => onDelete(batch)} />
                           </div>

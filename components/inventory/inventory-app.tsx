@@ -229,14 +229,30 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const showStoreFilter = !blocked && active !== 'Configuración'
   const showProductFilters = !blocked && (active === 'Inventario' || active === 'Productos')
   const showTagFilter = !blocked && (active === 'Movimientos' || active === 'Producción')
+  // Filtros activos entre los visibles en la sección actual.
+  const activeFilters =
+    Number(showStoreFilter && store !== ALL_STORES) +
+    Number(showTagFilter && tagFilter !== ALL_TAGS) +
+    Number(showProductFilters && categoryFilter !== ALL_CATEGORIES) +
+    Number(showProductFilters && stockFilter !== 'all') +
+    Number(showProductFilters && search.trim() !== '')
+  const clearFilters = () => {
+    if (showStoreFilter) setStore(ALL_STORES)
+    if (showTagFilter) setTagFilter(ALL_TAGS)
+    if (showProductFilters) {
+      setCategoryFilter(ALL_CATEGORIES)
+      setStockFilter('all')
+      setSearch('')
+    }
+  }
   const primaryAction = blocked
     ? null
     : active === 'Productos'
-      ? { label: 'Añadir producto', icon: Plus, run: () => setProductModal({ product: null }), disabled: false }
+      ? { label: 'Añadir producto', short: 'Añadir', icon: Plus, run: () => setProductModal({ product: null }), disabled: false }
       : active === 'Producción'
-        ? { label: 'Registrar producción', icon: ChefHat, run: () => setBatchModal(''), disabled: false }
+        ? { label: 'Registrar producción', short: 'Registrar', icon: ChefHat, run: () => setBatchModal(''), disabled: false }
         : active === 'Resumen' || active === 'Inventario' || active === 'Movimientos'
-          ? { label: 'Registrar movimiento', icon: Plus, run: () => setMovementModalOpen(true), disabled: !data.products.length }
+          ? { label: 'Registrar movimiento', short: 'Registrar', icon: Plus, run: () => setMovementModalOpen(true), disabled: !data.products.length }
           : null
 
   return (
@@ -287,58 +303,69 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           </button>
           <h1>{active}</h1>
           {primaryAction && (
-            <button className="button" onClick={primaryAction.run} disabled={primaryAction.disabled}>
+            <button className="button" onClick={primaryAction.run} disabled={primaryAction.disabled} aria-label={primaryAction.label}>
               <primaryAction.icon aria-hidden size={18} />
-              {primaryAction.label}
+              <span className="label-full">{primaryAction.label}</span>
+              <span className="label-short" aria-hidden>{primaryAction.short}</span>
             </button>
           )}
         </header>
 
         {(showStoreFilter || showProductFilters || showTagFilter) && (
           <div className="toolbar">
-            {showStoreFilter && (
-              <select aria-label="Sucursal" value={store} onChange={(event) => setStore(event.target.value)}>
-                <option value={ALL_STORES}>Todas las sucursales</option>
-                {data.stores.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {showTagFilter && (
-              <select aria-label="Etiqueta" value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}>
-                <option value={ALL_TAGS}>Todas las etiquetas</option>
-                {tagOptions.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            )}
             {showProductFilters && (
-              <>
-                <select aria-label="Categoría" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
-                  <option value={ALL_CATEGORIES}>Todas las categorías</option>
-                  {data.categories.map((item) => (
+              <label className="search-field">
+                <Search aria-hidden size={16} />
+                <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nombre" aria-label="Buscar productos" />
+              </label>
+            )}
+            <div className="filters" role="group" aria-label="Filtros" key={active}>
+              {showStoreFilter && (
+                <select aria-label="Sucursal" className={store !== ALL_STORES ? 'is-active' : ''} value={store} onChange={(event) => setStore(event.target.value)}>
+                  <option value={ALL_STORES}>Todas las sucursales</option>
+                  {data.stores.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.name}
                     </option>
                   ))}
                 </select>
-                <select aria-label="Existencias" value={stockFilter} onChange={(event) => setStockFilter(event.target.value as StockFilter)}>
-                  {STOCK_FILTERS.map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
+              )}
+              {showTagFilter && (
+                <select aria-label="Etiqueta" className={tagFilter !== ALL_TAGS ? 'is-active' : ''} value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}>
+                  <option value={ALL_TAGS}>Todas las etiquetas</option>
+                  {tagOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
                     </option>
                   ))}
                 </select>
-                <label className="search-field">
-                  <Search aria-hidden size={16} />
-                  <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nombre" aria-label="Buscar productos" />
-                </label>
-              </>
-            )}
+              )}
+              {showProductFilters && (
+                <>
+                  <select aria-label="Categoría" className={categoryFilter !== ALL_CATEGORIES ? 'is-active' : ''} value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
+                    <option value={ALL_CATEGORIES}>Todas las categorías</option>
+                    {data.categories.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select aria-label="Existencias" className={stockFilter !== 'all' ? 'is-active' : ''} value={stockFilter} onChange={(event) => setStockFilter(event.target.value as StockFilter)}>
+                    {STOCK_FILTERS.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+              {activeFilters > 0 && (
+                <button type="button" className="filter-clear" onClick={clearFilters}>
+                  <X aria-hidden size={16} />
+                  Limpiar
+                </button>
+              )}
+            </div>
           </div>
         )}
 
