@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChefHat, LogOut, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-react'
+import { Check, ChefHat, LogOut, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { SECTION_ICONS } from './icons'
 import { createClient } from '@/lib/supabase/client'
 import { deleteRow, loadInventory, translateError } from './data'
@@ -66,12 +66,15 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   // returnTo: formulario desde el que se abrió el alta; al guardar o cancelar se vuelve a él.
   const [productModal, setProductModal] = useState<{ product: Product | null; category?: string; fromProduction?: boolean; returnTo?: 'batch' | 'movement' } | null>(null)
 
+  /** Carga todo el inventario. Devuelve si salió bien. */
   const refresh = useCallback(async () => {
     try {
       setData(await loadInventory(supabase))
       setError(null)
+      return true
     } catch (err) {
       setError(err instanceof Error ? translateError(err.message) : 'No se pudo cargar el inventario.')
+      return false
     } finally {
       setLoading(false)
     }
@@ -81,11 +84,36 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
     void refresh()
   }, [refresh])
 
+  const [refreshedAt, setRefreshedAt] = useState<Date | null>(null)
+  const lastLoad = useRef(Date.now())
+
+  /** Recarga los datos y el perfil, con un giro mínimo para que se note y un aviso de confirmación. */
   const manualRefresh = async () => {
     setRefreshing(true)
-    await refresh()
+    const [ok] = await Promise.all([refresh(), new Promise((resolve) => setTimeout(resolve, 700))])
+    router.refresh() // vuelve a leer en el servidor el usuario y su rol
+    lastLoad.current = Date.now()
     setRefreshing(false)
+    if (ok) setRefreshedAt(new Date())
   }
+
+  // El aviso "Datos actualizados" desaparece solo.
+  useEffect(() => {
+    if (!refreshedAt) return
+    const timer = setTimeout(() => setRefreshedAt(null), 2500)
+    return () => clearTimeout(timer)
+  }, [refreshedAt])
+
+  // Al volver a la app (otra pestaña o el celular bloqueado), recarga si pasó más de un minuto.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastLoad.current < 60_000) return
+      lastLoad.current = Date.now()
+      void refresh()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [refresh])
 
   /** Ejecuta una mutación y recarga los datos. Devuelve el mensaje de error o null. */
   const mutate = useCallback<Mutate>(
@@ -178,6 +206,13 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
     setVisit((current) => current + 1)
     setMoreOpen(false)
   }
+  /** Abre Inventario mostrando exactamente lo que cuenta la tarjeta del Resumen. */
+  const openInventory = (filter: StockFilter) => {
+    setStockFilter(filter)
+    setCategoryFilter(ALL_CATEGORIES)
+    setSearch('')
+    go('Inventario')
+  }
   const blocked = !isAdmin && SECTIONS.some((section) => section.label === active && section.adminOnly)
 
   /** Cambia del formulario de movimiento o producción al alta de producto. */
@@ -209,7 +244,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
     if (loading) return <p className="empty">Cargando inventario…</p>
     switch (active) {
       case 'Resumen':
-        return <Dashboard {...common} products={storeProducts} go={go} />
+        return <Dashboard {...common} products={storeProducts} go={go} openInventory={openInventory} />
       case 'Inventario':
         return <ProductsView {...common} title="Existencias" />
       case 'Movimientos':
@@ -378,6 +413,13 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
                 <span className="label-full">Limpiar</span>
               </button>
             )}
+          </div>
+        )}
+
+        {refreshedAt && (
+          <div className="toast" role="status">
+            <Check aria-hidden size={16} />
+            Datos actualizados · {refreshedAt.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}
           </div>
         )}
 

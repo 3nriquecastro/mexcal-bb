@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FocusEvent, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ArrowDownToLine, ArrowUpFromLine, Check, Minus, Plus, Save, X, type LucideIcon } from 'lucide-react'
 import { findOrCreateCategory, insertRow, registerBatch, registerMovement, upsertRow } from './data'
@@ -12,6 +12,14 @@ import {
 
 /** Ejecuta una mutación y recarga los datos. Devuelve el mensaje de error o null. */
 export type Mutate = (action: () => Promise<unknown>, reportGlobally?: boolean) => Promise<string | null>
+
+/** Al tocar un campo numérico se selecciona su valor: lo que escribas lo reemplaza, sin borrar el 0 o el 1. */
+function selectNumberOnFocus(event: FocusEvent<HTMLFormElement>) {
+  const input = event.target
+  if (!(input instanceof HTMLInputElement) || input.type !== 'number') return
+  // iOS selecciona solo después de terminar de enfocar.
+  setTimeout(() => input.select(), 0)
+}
 
 /** Diálogo modal accesible: atrapa el foco, cierra con Escape y devuelve el foco al cerrar. */
 function Dialog({ titleId, onClose, onSubmit, children }: { titleId: string; onClose: () => void; onSubmit: (event: FormEvent) => void; children: ReactNode }) {
@@ -51,7 +59,7 @@ function Dialog({ titleId, onClose, onSubmit, children }: { titleId: string; onC
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <form ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={onSubmit}>
+      <form ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={onSubmit} onFocus={selectNumberOnFocus}>
         {children}
       </form>
     </div>
@@ -264,7 +272,7 @@ export function MovementModal({
       </fieldset>
       <label>
         Cantidad
-        <input type="number" min="1" step="1" max={direction === 'out' ? product?.stock : undefined} value={quantity} onChange={(event) => setQuantity(event.target.value)} required />
+        <input type="number" inputMode="numeric" min="1" step="1" max={direction === 'out' ? product?.stock : undefined} value={quantity} onChange={(event) => setQuantity(event.target.value)} required />
       </label>
       <label>
         Comentario opcional
@@ -307,9 +315,10 @@ export function ProductModal({
   const [form, setForm] = useState({
     name: product?.name ?? '',
     category: product?.category_id ?? defaultCategory ?? (preferProduction ? undefined : categories[0]?.id) ?? NEW_CATEGORY,
-    stock: String(product?.stock ?? 0),
-    min: String(product?.min_stock ?? 0),
-    price: String(product?.unit_price ?? 0),
+    // Vacíos en un producto nuevo (cuentan como 0) para escribir directo sin borrar nada.
+    stock: product ? String(product.stock) : '',
+    min: product ? String(product.min_stock) : '',
+    price: product ? String(product.unit_price) : '',
     store: product?.store_id ?? defaultStore ?? '',
   })
   const [newCategory, setNewCategory] = useState({ name: '', isProduction: preferProduction })
@@ -322,9 +331,9 @@ export function ProductModal({
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const name = form.name.trim()
-    const stock = Number(form.stock)
-    const min = Number(form.min)
-    const price = Number(form.price)
+    const stock = Number(form.stock || 0)
+    const min = Number(form.min || 0)
+    const price = Number(form.price || 0)
     if (!name) return setError('El nombre es obligatorio.')
     const categoryName = newCategory.name.trim().replace(/\s+/g, ' ')
     if (creatingCategory ? !categoryName : !selectedCategory) return setError(creatingCategory ? 'Escribe el nombre de la nueva categoría.' : 'Selecciona una categoría.')
@@ -396,16 +405,16 @@ export function ProductModal({
       <div className="form-grid form-grid-3">
         <label>
           Existencias
-          <input type="number" min="0" step="1" value={form.stock} onChange={set('stock')} required disabled={!!product} />
+          <input type="number" inputMode="numeric" min="0" step="1" placeholder="0" value={form.stock} onChange={set('stock')} disabled={!!product} />
           {product && <small className="field-hint">Usa “Registrar movimiento” para cambiarlas.</small>}
         </label>
         <label>
           Mínimo
-          <input type="number" min="0" step="1" value={form.min} onChange={set('min')} required />
+          <input type="number" inputMode="numeric" min="0" step="1" placeholder="0" value={form.min} onChange={set('min')} />
         </label>
         <label>
           Precio (MXN)
-          <input type="number" min="0" step="0.01" value={form.price} onChange={set('price')} required />
+          <input type="number" inputMode="decimal" min="0" step="0.01" placeholder="0" value={form.price} onChange={set('price')} />
         </label>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -501,7 +510,7 @@ export function BatchModal({
       <div className="form-grid">
         <label>
           Cantidad
-          <input type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} required />
+          <input type="number" inputMode="numeric" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} required />
         </label>
         <label>
           Recipiente
