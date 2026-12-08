@@ -147,9 +147,25 @@ const TYPE_ICONS: Record<MovementType, LucideIcon> = {
   ajuste: Minus,
 }
 
+const NEW_PRODUCT = '__new_product__'
+
+/** Enlace común a los formularios de movimiento y producción para dar de alta un producto que no existe. */
+function CreateProductLink({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="inline-link" onClick={onClick}>
+      <Plus aria-hidden size={14} />
+      ¿No está? Crear producto nuevo
+    </button>
+  )
+}
+
 export function MovementModal({
-  products, stores, tags, canCreateTags, initialStore, supabase, mutate, onClose,
+  products, stores, tags, canCreateTags, initialStore, initialProduct, onCreateProduct, supabase, mutate, onClose,
 }: {
+  /** Producto preseleccionado (por ejemplo, recién creado). */
+  initialProduct?: string
+  /** Solo administrador: abre el alta de producto desde este formulario. */
+  onCreateProduct?: () => void
   products: Product[]
   stores: Store[]
   tags: Tag[]
@@ -159,9 +175,10 @@ export function MovementModal({
   mutate: Mutate
   onClose: () => void
 }) {
-  const [storeId, setStoreId] = useState(initialStore !== ALL_STORES ? initialStore : (stores[0]?.id ?? ''))
+  const preselected = products.find((item) => item.id === initialProduct)
+  const [storeId, setStoreId] = useState(preselected?.store_id ?? (initialStore !== ALL_STORES ? initialStore : (stores[0]?.id ?? '')))
   const available = products.filter((product) => product.store_id === storeId)
-  const [productId, setProductId] = useState(available[0]?.id ?? '')
+  const [productId, setProductId] = useState(preselected?.id ?? available[0]?.id ?? '')
   const [type, setType] = useState<MovementType>('entrada')
   const [quantity, setQuantity] = useState('1')
   const [comment, setComment] = useState('')
@@ -210,14 +227,25 @@ export function MovementModal({
       </label>
       <label>
         Producto
-        <select value={productId} onChange={(event) => setProductId(event.target.value)} required disabled={!available.length}>
+        <select
+          value={productId}
+          onChange={(event) => (event.target.value === NEW_PRODUCT ? onCreateProduct?.() : setProductId(event.target.value))}
+          required
+          disabled={!available.length && !onCreateProduct}
+        >
           {!available.length && <option value="">No hay productos en esta sucursal</option>}
           {available.map((item) => (
             <option key={item.id} value={item.id}>
               {item.name} · {item.stock} uds.
             </option>
           ))}
+          {onCreateProduct && <option value={NEW_PRODUCT}>+ Nuevo producto…</option>}
         </select>
+        {onCreateProduct ? (
+          <CreateProductLink onClick={onCreateProduct} />
+        ) : (
+          !available.length && <small className="field-hint">Pide al administrador que dé de alta los productos.</small>
+        )}
       </label>
       <fieldset className="choice-field">
         <legend>Tipo</legend>
@@ -395,8 +423,6 @@ export function ProductModal({
   )
 }
 
-const NEW_PRODUCT = '__new_product__'
-
 export function BatchModal({
   products, storeNames, tags, canCreateTags, initialStore, initialProduct, onCreateProduct, supabase, mutate, onClose,
 }: {
@@ -414,7 +440,8 @@ export function BatchModal({
   mutate: Mutate
   onClose: () => void
 }) {
-  const options = initialStore === ALL_STORES ? products : products.filter((product) => product.store_id === initialStore)
+  // Con filtro de sucursal solo se listan sus productos, salvo el preseleccionado (por ejemplo, recién creado en otra).
+  const options = initialStore === ALL_STORES ? products : products.filter((product) => product.store_id === initialStore || product.id === initialProduct)
   const today = toDateInput(new Date())
   const [productId, setProductId] = useState(options.some((product) => product.id === initialProduct) ? initialProduct! : (options[0]?.id ?? ''))
   const [quantity, setQuantity] = useState('1')
@@ -466,10 +493,7 @@ export function BatchModal({
           {onCreateProduct && <option value={NEW_PRODUCT}>+ Nuevo producto…</option>}
         </select>
         {onCreateProduct ? (
-          <button type="button" className="inline-link" onClick={onCreateProduct}>
-            <Plus aria-hidden size={14} />
-            ¿No está? Crear producto nuevo
-          </button>
+          <CreateProductLink onClick={onCreateProduct} />
         ) : (
           !options.length && <small className="field-hint">Pide al administrador que cree los productos de producción.</small>
         )}
