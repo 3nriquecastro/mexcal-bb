@@ -365,9 +365,9 @@ export function ProductModal({
           ))}
         </select>
       </label>
-      <div className="form-grid">
+      <div className="form-grid form-grid-3">
         <label>
-          Existencias {product ? 'actuales' : 'iniciales'}
+          Existencias
           <input type="number" min="0" step="1" value={form.stock} onChange={set('stock')} required disabled={!!product} />
           {product && <small className="field-hint">Usa “Registrar movimiento” para cambiarlas.</small>}
         </label>
@@ -375,11 +375,11 @@ export function ProductModal({
           Mínimo
           <input type="number" min="0" step="1" value={form.min} onChange={set('min')} required />
         </label>
+        <label>
+          Precio (MXN)
+          <input type="number" min="0" step="0.01" value={form.price} onChange={set('price')} required />
+        </label>
       </div>
-      <label>
-        Precio unitario (MXN)
-        <input type="number" min="0" step="0.01" value={form.price} onChange={set('price')} required />
-      </label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>
@@ -395,9 +395,13 @@ export function ProductModal({
   )
 }
 
+const NEW_PRODUCT = '__new_product__'
+
 export function BatchModal({
-  products, storeNames, tags, canCreateTags, initialStore, initialProduct, supabase, mutate, onClose,
+  products, storeNames, tags, canCreateTags, initialStore, initialProduct, onCreateProduct, supabase, mutate, onClose,
 }: {
+  /** Solo administrador: abre el alta de un producto de producción (y su categoría) desde este formulario. */
+  onCreateProduct?: () => void
   /** Productos de categorías de producción. */
   products: Product[]
   /** Producto preseleccionado al abrir desde la lista de producción. */
@@ -446,7 +450,12 @@ export function BatchModal({
       <DialogHeader id="batch-dialog-title" title="Registrar producción" onClose={onClose} />
       <label>
         Producto
-        <select value={productId} onChange={(event) => setProductId(event.target.value)} required disabled={!options.length}>
+        <select
+          value={productId}
+          onChange={(event) => (event.target.value === NEW_PRODUCT ? onCreateProduct?.() : setProductId(event.target.value))}
+          required
+          disabled={!options.length && !onCreateProduct}
+        >
           {!options.length && <option value="">No hay productos de producción</option>}
           {options.map((product) => (
             <option key={product.id} value={product.id}>
@@ -454,8 +463,16 @@ export function BatchModal({
               {initialStore === ALL_STORES ? ` · ${storeNames.get(product.store_id) ?? ''}` : ''}
             </option>
           ))}
+          {onCreateProduct && <option value={NEW_PRODUCT}>+ Nuevo producto…</option>}
         </select>
-        {!options.length && <small className="field-hint">El administrador debe crear productos en una categoría marcada como de producción.</small>}
+        {onCreateProduct ? (
+          <button type="button" className="inline-link" onClick={onCreateProduct}>
+            <Plus aria-hidden size={14} />
+            ¿No está? Crear producto nuevo
+          </button>
+        ) : (
+          !options.length && <small className="field-hint">Pide al administrador que cree los productos de producción.</small>
+        )}
       </label>
       <div className="form-grid">
         <label>
