@@ -60,7 +60,8 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const [moreOpen, setMoreOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [movementModalOpen, setMovementModalOpen] = useState(false)
-  const [productModal, setProductModal] = useState<{ product: Product | null; category?: string } | null>(null)
+  // fromProduction: abierto desde Producción; al crear el producto se abre directo el registro de producción.
+  const [productModal, setProductModal] = useState<{ product: Product | null; category?: string; fromProduction?: boolean } | null>(null)
 
   const refresh = useCallback(async () => {
     try {
@@ -212,8 +213,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
             filteredByStore={store !== ALL_STORES}
             isAdmin={isAdmin}
             onRegister={(product) => setBatchModal(product.id)}
-            onAddProduct={(category) => setProductModal({ product: null, category })}
-            onConfigure={() => go('Configuración')}
+            onAddProduct={(category) => setProductModal({ product: null, category, fromProduction: true })}
             onDelete={isAdmin ? deleteBatch : undefined}
           />
         )
@@ -469,6 +469,10 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
         <ProductModal
           product={productModal.product}
           defaultCategory={productModal.category}
+          preferProduction={productModal.fromProduction}
+          onCreated={(id, isProduction) => {
+            if (productModal.fromProduction && isProduction) setBatchModal(id)
+          }}
           defaultStore={store !== ALL_STORES ? store : data.stores[0]?.id}
           stores={data.stores}
           categories={data.categories}

@@ -4,7 +4,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   ArrowDownLeft, ArrowRight, ArrowUpRight, ArrowLeftRight, Boxes, ChefHat, CircleCheck, CircleX, Inbox, Lock, PackageX, Pencil, Plus, Save, Tags, Store as StoreIcon,
-  Settings, Trash2, TriangleAlert, Wallet, Layers, X, type LucideIcon,
+  Trash2, TriangleAlert, Wallet, Layers, X, type LucideIcon,
 } from 'lucide-react'
 import { deleteRow, upsertRow } from './data'
 import {
@@ -273,7 +273,7 @@ export function MovementsView({ movements, productsById, storeNames }: CommonPro
 /* Producción --------------------------------------------------------- */
 
 export function ProductionView({
-  batches, products, allBatches, categories, productsById, storeNames, categoryNames, filteredByStore, isAdmin, onRegister, onAddProduct, onConfigure, onDelete,
+  batches, products, allBatches, categories, productsById, storeNames, categoryNames, filteredByStore, isAdmin, onRegister, onAddProduct, onDelete,
 }: {
   batches: ProductionBatch[]
   /** Productos de categorías de producción en la sucursal seleccionada. */
@@ -286,8 +286,8 @@ export function ProductionView({
   filteredByStore: boolean
   isAdmin: boolean
   onRegister: (product: Product) => void
-  onAddProduct: (categoryId: string) => void
-  onConfigure: () => void
+  /** Abre el formulario de producto nuevo, con la categoría de producción sugerida si hay una. */
+  onAddProduct: (categoryId?: string) => void
   onDelete?: (batch: ProductionBatch) => void
 }) {
   // Último lote y lotes vigentes de cada producto (los lotes llegan del más reciente al más antiguo).
@@ -309,13 +309,13 @@ export function ProductionView({
         <div className="empty">
           <Inbox aria-hidden size={28} />
           <span>
-            Ninguna categoría está marcada como <strong>De producción</strong>.{' '}
-            {isAdmin ? 'Edita la categoría en Configuración y activa esa casilla para que sus productos aparezcan aquí.' : 'Pide al administrador que la marque en Configuración.'}
+            Aún no hay categorías de producción.{' '}
+            {isAdmin ? 'Crea tu primer producto de producción y su categoría en un solo paso.' : 'Pide al administrador que cree los productos de producción.'}
           </span>
           {isAdmin && (
-            <button className="button button-secondary" onClick={onConfigure}>
-              <Settings aria-hidden size={18} />
-              Ir a Configuración
+            <button className="button button-secondary" onClick={() => onAddProduct()}>
+              <Plus aria-hidden size={18} />
+              Nuevo producto de producción
             </button>
           )}
         </div>
@@ -341,7 +341,19 @@ export function ProductionView({
   return (
     <div className="stack">
       <section className="panel">
-        <PanelHeader icon={ChefHat} title="Productos de producción" subtitle={plural(products.length, 'producto', 'productos')} />
+        <PanelHeader
+          icon={ChefHat}
+          title="Productos de producción"
+          subtitle={plural(products.length, 'producto', 'productos')}
+          action={
+            isAdmin && products.length > 0 ? (
+              <button className="link-action" onClick={() => onAddProduct(productionCategories[0]?.id)}>
+                <Plus aria-hidden size={16} />
+                Nuevo
+              </button>
+            ) : undefined
+          }
+        />
         {products.length ? (
           <div className="table-wrap">
             <table>

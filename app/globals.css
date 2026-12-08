@@ -229,6 +229,9 @@ td strong { display: block; font-weight: 600; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .field-hint { color: var(--gray-600); font-size: 12px; font-weight: 400; }
+.field-warning { color: var(--orange); font-weight: 600; }
+.new-category { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px dashed var(--gray-300); border-radius: var(--radius); background: var(--gray-100); }
+.new-category .checkbox { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; }
 .choice-field { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
 .choice-field legend { padding: 0 0 6px; font-size: 13px; font-weight: 600; }
 .choice-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -393,7 +396,7 @@ td strong { display: block; font-weight: 600; }
 }
 
 @media (max-width: 480px) {
-  .form-grid { grid-template-columns: 1fr; }
+  .form-grid { gap: 8px; }
   .modal-actions { flex-direction: column-reverse; }
   .modal-actions .button { width: 100%; }
 }

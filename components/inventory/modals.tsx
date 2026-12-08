@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ArrowDownToLine, ArrowUpFromLine, Check, Minus, Plus, Save, X, type LucideIcon } from 'lucide-react'
-import { registerBatch, registerMovement, upsertRow } from './data'
+import { findOrCreateCategory, insertRow, registerBatch, registerMovement, upsertRow } from './data'
 import { normalizeTag, toDateInput } from './format'
 import {
   ALL_STORES, CONTAINERS, MOVEMENT_TYPES,
@@ -258,11 +258,17 @@ export function MovementModal({
   )
 }
 
+const NEW_CATEGORY = '__new__'
+
 export function ProductModal({
-  product, defaultCategory, defaultStore, stores, categories, supabase, mutate, onClose,
+  product, defaultCategory, defaultStore, preferProduction = false, stores, categories, supabase, mutate, onCreated, onClose,
 }: {
   product: Product | null
   defaultCategory?: string
+  /** Abierto desde Producción: la nueva categoría se marca como de producción y se avisa si la elegida no lo es. */
+  preferProduction?: boolean
+  /** Se llama con el id del producto recién creado. */
+  onCreated?: (productId: string, categoryIsProduction: boolean) => void
   defaultStore?: string
   stores: Store[]
   categories: Category[]
@@ -272,14 +278,17 @@ export function ProductModal({
 }) {
   const [form, setForm] = useState({
     name: product?.name ?? '',
-    category: product?.category_id ?? defaultCategory ?? categories[0]?.id ?? '',
+    category: product?.category_id ?? defaultCategory ?? (preferProduction ? undefined : categories[0]?.id) ?? NEW_CATEGORY,
     stock: String(product?.stock ?? 0),
     min: String(product?.min_stock ?? 0),
     price: String(product?.unit_price ?? 0),
     store: product?.store_id ?? defaultStore ?? '',
   })
+  const [newCategory, setNewCategory] = useState({ name: '', isProduction: preferProduction })
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const creatingCategory = form.category === NEW_CATEGORY
+  const selectedCategory = categories.find((item) => item.id === form.category)
   const set = (key: keyof typeof form) => (event: { target: { value: string } }) => setForm((current) => ({ ...current, [key]: event.target.value }))
 
   const submit = async (event: FormEvent) => {
@@ -289,19 +298,26 @@ export function ProductModal({
     const min = Number(form.min)
     const price = Number(form.price)
     if (!name) return setError('El nombre es obligatorio.')
-    if (!categories.some((item) => item.id === form.category)) return setError('Selecciona una categoría.')
+    const categoryName = newCategory.name.trim().replace(/\s+/g, ' ')
+    if (creatingCategory ? !categoryName : !selectedCategory) return setError(creatingCategory ? 'Escribe el nombre de la nueva categoría.' : 'Selecciona una categoría.')
     if (!stores.some((item) => item.id === form.store)) return setError('Selecciona una sucursal válida.')
     if (!Number.isInteger(stock) || stock < 0 || !Number.isInteger(min) || min < 0) return setError('Existencias y mínimo deben ser enteros no negativos.')
     if (!Number.isFinite(price) || price < 0) return setError('El precio unitario debe ser un número no negativo.')
     setError(null)
     setSaving(true)
-    const values: Record<string, unknown> = { name, category_id: form.category, min_stock: min, unit_price: price, store_id: form.store }
-    // Las existencias de un producto existente solo cambian mediante movimientos (queda historial).
-    if (!product) values.stock = stock
-    const failure = await mutate(() => upsertRow(supabase, 'products', values, product?.id), false)
+    let createdId: string | null = null
+    const failure = await mutate(async () => {
+      // La categoría nueva se crea en el mismo paso; si ya existía con ese nombre, se reutiliza.
+      const categoryId = creatingCategory ? await findOrCreateCategory(supabase, categoryName, newCategory.isProduction) : form.category
+      const values: Record<string, unknown> = { name, category_id: categoryId, min_stock: min, unit_price: price, store_id: form.store }
+      // Las existencias de un producto existente solo cambian mediante movimientos (queda historial).
+      if (product) await upsertRow(supabase, 'products', values, product.id)
+      else createdId = await insertRow(supabase, 'products', { ...values, stock })
+    }, false)
     setSaving(false)
-    if (failure) setError(failure)
-    else onClose()
+    if (failure) return setError(failure)
+    if (createdId) onCreated?.(createdId, creatingCategory ? newCategory.isProduction : Boolean(selectedCategory?.is_production))
+    onClose()
   }
 
   return (
@@ -314,16 +330,30 @@ export function ProductModal({
       <label>
         Categoría
         <select value={form.category} onChange={set('category')} required>
-          {!form.category && <option value="">Selecciona una categoría</option>}
           {categories.map((category) => (
             <option key={category.id} value={category.id}>
               {category.name}
               {category.is_production ? ' · producción' : ''}
             </option>
           ))}
+          <option value={NEW_CATEGORY}>+ Nueva categoría…</option>
         </select>
-        {!categories.length && <small className="field-hint">Primero crea una categoría en Configuración.</small>}
+        {preferProduction && selectedCategory && !selectedCategory.is_production && (
+          <small className="field-hint field-warning">Esta categoría no es de producción: el producto no aparecerá en Producción.</small>
+        )}
       </label>
+      {creatingCategory && (
+        <div className="new-category">
+          <label>
+            Nombre de la nueva categoría
+            <input value={newCategory.name} onChange={(event) => setNewCategory((current) => ({ ...current, name: event.target.value }))} placeholder="Ej. Carne" required autoFocus />
+          </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={newCategory.isProduction} onChange={(event) => setNewCategory((current) => ({ ...current, isProduction: event.target.checked }))} />
+            De producción (sus productos aparecen en Producción)
+          </label>
+        </div>
+      )}
       <label>
         Sucursal
         <select value={form.store} onChange={set('store')} required>
@@ -356,7 +386,7 @@ export function ProductModal({
           <X aria-hidden size={18} />
           Cancelar
         </button>
-        <button className="button" type="submit" disabled={saving || !stores.length || !categories.length}>
+        <button className="button" type="submit" disabled={saving || !stores.length}>
           <Save aria-hidden size={18} />
           {saving ? 'Guardando…' : 'Guardar producto'}
         </button>
