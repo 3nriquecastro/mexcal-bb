@@ -10,6 +10,8 @@ export type Product = {
   min_stock: number
   unit_price: number
   store_id: string
+  /** Falso en productos de temporada fuera de temporada: no cuentan en las alertas. */
+  active: boolean
 }
 
 export type Movement = {
@@ -48,7 +50,7 @@ export const CONTAINERS: { value: Container; singular: string; plural: string }[
   { value: 'cubeta', singular: 'cubeta', plural: 'cubetas' },
 ]
 
-export type StockFilter = 'all' | 'ok' | 'low' | 'out'
+export type StockFilter = 'all' | 'ok' | 'low' | 'out' | 'off'
 
 export type Role = 'admin' | 'operador'
 export type CurrentUser = { email: string; name: string; role: Role }

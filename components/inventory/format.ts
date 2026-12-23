@@ -1,12 +1,13 @@
 import { CONTAINERS, MOVEMENT_TYPES, type Container, type Movement, type MovementType, type Product, type StockFilter } from './types'
 
-const currency = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 })
+// Precios en euros con separador de miles: 1.234,50 €
+const currency = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 })
 const time = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit' })
 const date = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export const formatCurrency = (value: number) => currency.format(value)
-const compactCurrency = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', notation: 'compact', maximumFractionDigits: 1 })
-/** Moneda abreviada para espacios reducidos, ej. $12.3 mil. */
+const compactCurrency = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 })
+/** Moneda abreviada para espacios reducidos, ej. 12,3 mil €. */
 export const formatCompactCurrency = (value: number) => compactCurrency.format(value)
 const shortDay = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short' })
 /** Fecha sin año, ej. 28 nov. */
@@ -25,13 +26,15 @@ export function formatMovementTime(iso: string) {
 
 export const movementMeta = (type: MovementType) => MOVEMENT_TYPES.find((item) => item.value === type) ?? MOVEMENT_TYPES[0]
 
-export function productStatus(product: Pick<Product, 'stock' | 'min_stock'>) {
+export function productStatus(product: Pick<Product, 'stock' | 'min_stock'> & { active?: boolean }) {
+  if (product.active === false) return { label: 'Inactivo', tone: 'off' }
   if (product.stock <= 0) return { label: 'Agotado', tone: 'out' }
   if (product.stock < product.min_stock) return { label: 'Stock bajo', tone: 'low' }
   return { label: 'Disponible', tone: 'ok' }
 }
 
-export const isLowStock = (product: Product) => product.stock < product.min_stock
+/** Debajo del mínimo (incluye agotados). Los productos inactivos nunca generan alerta. */
+export const isLowStock = (product: Product) => product.active !== false && product.stock < product.min_stock
 
 export function movementDetail(movement: Movement, productName: string, storeName: string) {
   return [

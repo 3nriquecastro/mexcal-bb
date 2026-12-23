@@ -3,15 +3,15 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  ArrowDownLeft, ArrowRight, ArrowUpRight, ArrowLeftRight, Boxes, ChefHat, CircleCheck, CircleX, Inbox, Lock, PackageX, Pencil, Plus, Save, Tags, Store as StoreIcon,
-  Trash2, TriangleAlert, Wallet, Layers, X, type LucideIcon,
+  ArrowDownLeft, ArrowRight, ArrowUpRight, ArrowLeftRight, Boxes, ChefHat, CircleCheck, CirclePause, CircleX, Power, PowerOff, Inbox, Lock, PackageX, Pencil, Plus, Save, Tags, Store as StoreIcon,
+  Trash2, TriangleAlert, Wallet, Layers, X, BarChart3, Gauge, LineChart, Scale, TrendingDown, type LucideIcon,
 } from 'lucide-react'
 import { deleteRow, upsertRow } from './data'
 import {
   batchStatus, normalizeTag, formatContainer, formatCompactCurrency, formatCurrency, formatDay, formatShortDay, formatMovementTime, isLowStock, movementDetail, movementMeta, productStatus, toDateInput,
 } from './format'
 import type { Mutate } from './modals'
-import type { Category, Movement, Product, ProductionBatch, StockFilter, Store, Tag } from './types'
+import { MOVEMENT_TYPES, type Category, type Movement, type Product, type ProductionBatch, type StockFilter, type Store, type Tag } from './types'
 
 type CommonProps = {
   products: Product[]
@@ -24,6 +24,7 @@ type CommonProps = {
 type ProductActions = {
   onEdit?: (product: Product) => void
   onDelete?: (product: Product) => void
+  onToggleActive?: (product: Product) => void
 }
 
 const plural = (count: number, singular: string, pluralForm: string) => `${count} ${count === 1 ? singular : pluralForm}`
@@ -142,15 +143,15 @@ function LinkAction({ label, onClick }: { label: string; onClick: () => void }) 
 }
 
 /** Botón de solo ícono con nombre accesible y descripción al pasar el cursor. */
-function IconAction({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string; onClick: () => void }) {
+function IconAction({ icon: Icon, label, onClick, className }: { icon: LucideIcon; label: string; onClick: () => void; className?: string }) {
   return (
-    <button type="button" className="icon-button" onClick={onClick} aria-label={label} title={label}>
+    <button type="button" className={`icon-button ${className ?? ''}`} onClick={onClick} aria-label={label} title={label}>
       <Icon aria-hidden size={18} />
     </button>
   )
 }
 
-const STATUS_ICONS: Record<string, LucideIcon> = { ok: CircleCheck, low: TriangleAlert, out: CircleX }
+const STATUS_ICONS: Record<string, LucideIcon> = { ok: CircleCheck, low: TriangleAlert, out: CircleX, off: CirclePause }
 
 /** En el celular muestra solo el ícono (o el texto corto, si lo hay); el texto completo queda como descripción. */
 function StatusBadge({ tone, label, short }: { tone: string; label: string; short?: string }) {
@@ -167,7 +168,7 @@ function StatusBadge({ tone, label, short }: { tone: string; label: string; shor
 
 /* Tablas y listas ---------------------------------------------------- */
 
-function ProductTable({ products, storeNames, categoryNames, onEdit, onDelete }: { products: Product[]; storeNames: Map<string, string>; categoryNames: Map<string, string> } & ProductActions) {
+function ProductTable({ products, storeNames, categoryNames, onEdit, onDelete, onToggleActive }: { products: Product[]; storeNames: Map<string, string>; categoryNames: Map<string, string> } & ProductActions) {
   if (!products.length) return <Empty text="No hay productos que coincidan con la sucursal o la búsqueda." />
   return (
     <div className="table-wrap">
@@ -187,7 +188,7 @@ function ProductTable({ products, storeNames, categoryNames, onEdit, onDelete }:
           {products.map((product) => {
             const status = productStatus(product)
             return (
-              <tr key={product.id}>
+              <tr key={product.id} className={product.active ? undefined : 'is-inactive'}>
                 <td className="c-main">
                   <strong>{product.name}</strong>
                   <span className="muted">
@@ -208,6 +209,15 @@ function ProductTable({ products, storeNames, categoryNames, onEdit, onDelete }:
                 {onEdit && (
                   <td className="c-actions">
                     <div className="row-actions">
+                      {onToggleActive && (
+                        <IconAction
+                          icon={product.active ? PowerOff : Power}
+                          label={product.active ? `Desactivar ${product.name} (fuera de temporada)` : `Activar ${product.name}`}
+                          onClick={() => onToggleActive(product)}
+                          // En el celular se cambia desde Editar (casilla "Activo") para no apretar la fila.
+                          className="d-only-action"
+                        />
+                      )}
                       <IconAction icon={Pencil} label={`Editar ${product.name}`} onClick={() => onEdit(product)} />
                       <IconAction icon={Trash2} label={`Eliminar ${product.name}`} onClick={() => onDelete?.(product)} />
                     </div>
@@ -258,11 +268,11 @@ function MovementList({ movements, productsById, storeNames }: Pick<CommonProps,
 
 /* Inventario / Productos / Producción / Movimientos ------------------- */
 
-export function ProductsView({ products, storeNames, categoryNames, title, onEdit, onDelete }: CommonProps & ProductActions & { title: string }) {
+export function ProductsView({ products, storeNames, categoryNames, title, onEdit, onDelete, onToggleActive }: CommonProps & ProductActions & { title: string }) {
   return (
     <section className="panel">
       <PanelHeader icon={Boxes} title={title} subtitle={plural(products.length, 'producto', 'productos')} />
-      <ProductTable products={products} storeNames={storeNames} categoryNames={categoryNames} onEdit={onEdit} onDelete={onDelete} />
+      <ProductTable products={products} storeNames={storeNames} categoryNames={categoryNames} onEdit={onEdit} onDelete={onDelete} onToggleActive={onToggleActive} />
     </section>
   )
 }
@@ -532,15 +542,37 @@ export function BlockedView() {
 
 const dayLabel = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short' })
 const monthLabel = new Intl.DateTimeFormat('es-MX', { month: 'short', year: '2-digit' })
+const decimal = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 })
+const signed = (value: number) => (value > 0 ? `+${value}` : value < 0 ? `−${Math.abs(value)}` : '0')
+const DAY = 86_400_000
+const PRESETS = [7, 30, 90]
 
-export function AnalyticsView({ movements, productsById, storeNames }: CommonProps) {
-  const [startDate, setStartDate] = useState(() => {
-    const date = new Date()
-    date.setDate(date.getDate() - 6)
-    return toDateInput(date)
-  })
+type Bucket = { key: string; label: string; in: number; out: number; /** Fin del intervalo (ms). */ end: number }
+
+/** Máximo "redondo" para el eje, con mitad entera: 2, 4, 6, 8, 10, 20, 40… */
+function niceMax(value: number) {
+  if (value <= 2) return 2
+  const magnitude = 10 ** Math.floor(Math.log10(value))
+  for (const factor of [1, 2, 4, 6, 8, 10]) if (factor * magnitude >= value) return Math.max(2, factor * magnitude)
+  return 10 * magnitude
+}
+
+function daysAgo(days: number) {
+  const date = new Date()
+  date.setDate(date.getDate() - (days - 1))
+  return toDateInput(date)
+}
+
+export function AnalyticsView({ products, movements, productsById, storeNames, categoryNames, categories }: CommonProps & { categories: Category[] }) {
+  const [startDate, setStartDate] = useState(() => daysAgo(30))
   const [endDate, setEndDate] = useState(() => toDateInput(new Date()))
+  const [productId, setProductId] = useState('')
+  const [listLimit, setListLimit] = useState(15)
   const validRange = Boolean(startDate && endDate && startDate <= endDate)
+  const today = toDateInput(new Date())
+  const product = products.find((item) => item.id === productId)
+  const activePreset = endDate === today ? PRESETS.find((days) => daysAgo(days) === startDate) : undefined
+  const multiStore = new Set(products.map((item) => item.store_id)).size > 1
 
   const inRange = useMemo(() => {
     if (!validRange) return []
@@ -551,37 +583,91 @@ export function AnalyticsView({ movements, productsById, storeNames }: CommonPro
       return time >= start && time <= end
     })
   }, [movements, startDate, endDate, validRange])
+  const scoped = useMemo(() => (product ? inRange.filter((movement) => movement.product_id === product.id) : inRange), [inRange, product])
 
   const { buckets, byMonth } = useMemo(() => {
-    if (!validRange) return { buckets: [], byMonth: false }
+    if (!validRange) return { buckets: [] as Bucket[], byMonth: false }
     const start = new Date(`${startDate}T00:00:00`)
     const end = new Date(`${endDate}T00:00:00`)
-    const monthly = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1 > 31
+    const rangeEnd = new Date(`${endDate}T23:59:59.999`).getTime()
+    const monthly = Math.round((end.getTime() - start.getTime()) / DAY) + 1 > 31
     const keyOf = (date: Date) => (monthly ? `${date.getFullYear()}-${date.getMonth()}` : toDateInput(date))
-    const result: { key: string; label: string; in: number; out: number }[] = []
+    const result: Bucket[] = []
     const cursor = new Date(start)
     if (monthly) cursor.setDate(1)
     while (cursor <= end) {
-      result.push({ key: keyOf(cursor), label: (monthly ? monthLabel : dayLabel).format(cursor), in: 0, out: 0 })
-      if (monthly) cursor.setMonth(cursor.getMonth() + 1)
-      else cursor.setDate(cursor.getDate() + 1)
+      const next = new Date(cursor)
+      if (monthly) next.setMonth(next.getMonth() + 1)
+      else next.setDate(next.getDate() + 1)
+      result.push({ key: keyOf(cursor), label: (monthly ? monthLabel : dayLabel).format(cursor), in: 0, out: 0, end: Math.min(next.getTime() - 1, rangeEnd) })
+      cursor.setTime(next.getTime())
     }
     const index = new Map(result.map((bucket, i) => [bucket.key, i]))
-    for (const movement of inRange) {
+    for (const movement of scoped) {
       const i = index.get(keyOf(new Date(movement.created_at)))
       if (i === undefined) continue
       result[i][movementMeta(movement.type).direction] += movement.quantity
     }
     return { buckets: result, byMonth: monthly }
-  }, [inRange, startDate, endDate, validRange])
+  }, [scoped, startDate, endDate, validRange])
 
   const unitsIn = buckets.reduce((total, bucket) => total + bucket.in, 0)
   const unitsOut = buckets.reduce((total, bucket) => total + bucket.out, 0)
-  const max = Math.max(1, ...buckets.map((bucket) => Math.max(bucket.in, bucket.out)))
+  // Días transcurridos del periodo (sin contar días futuros) para el consumo promedio.
+  const elapsedDays = validRange ? Math.max(1, Math.round((new Date(`${endDate < today ? endDate : today}T00:00:00`).getTime() - new Date(`${startDate}T00:00:00`).getTime()) / DAY) + 1) : 1
+  const perDay = unitsOut / elapsedDays
+
+  // Existencias al cierre de cada intervalo: se reconstruyen hacia atrás desde las existencias actuales.
+  const stockPoints = useMemo(() => {
+    if (!product) return []
+    const history = movements.filter((movement) => movement.product_id === product.id)
+    return buckets.map((bucket) => {
+      let stock = product.stock
+      for (const movement of history) {
+        if (new Date(movement.created_at).getTime() <= bucket.end) continue
+        stock -= movementMeta(movement.type).direction === 'in' ? movement.quantity : -movement.quantity
+      }
+      return { key: bucket.key, label: bucket.label, stock: Math.max(0, stock) }
+    })
+  }, [product, movements, buckets])
+
+  const byType = MOVEMENT_TYPES.map((meta) => ({
+    ...meta,
+    units: scoped.filter((movement) => movement.type === meta.value).reduce((total, movement) => total + movement.quantity, 0),
+  }))
+  const typeMax = Math.max(1, ...byType.map((item) => item.units))
+
+  const ranking = useMemo(() => {
+    const totals = new Map<string, { in: number; out: number }>()
+    for (const movement of inRange) {
+      const entry = totals.get(movement.product_id) ?? { in: 0, out: 0 }
+      entry[movementMeta(movement.type).direction] += movement.quantity
+      totals.set(movement.product_id, entry)
+    }
+    return [...totals.entries()]
+      .filter(([id, total]) => total.out > 0 && productsById.has(id))
+      .sort((a, b) => b[1].out - a[1].out)
+      .slice(0, 8)
+  }, [inRange, productsById])
+  const rankingMax = Math.max(1, ...ranking.map(([, total]) => total.out))
+
+  const setPreset = (days: number) => {
+    setStartDate(daysAgo(days))
+    setEndDate(today)
+  }
+  const status = product ? productStatus(product) : null
+  const coverage = product && perDay > 0 ? Math.floor(product.stock / perDay) : null
 
   return (
     <>
-      <div className="date-range">
+      <div className="analytics-filters">
+        <div className="segmented" role="group" aria-label="Periodo rápido">
+          {PRESETS.map((days) => (
+            <button type="button" key={days} aria-pressed={activePreset === days} className={activePreset === days ? 'selected' : ''} onClick={() => setPreset(days)}>
+              {days} d
+            </button>
+          ))}
+        </div>
         <label>
           Desde
           <input type="date" value={startDate} max={endDate} onChange={(event) => setStartDate(event.target.value)} />
@@ -590,47 +676,270 @@ export function AnalyticsView({ movements, productsById, storeNames }: CommonPro
           Hasta
           <input type="date" value={endDate} min={startDate} onChange={(event) => setEndDate(event.target.value)} />
         </label>
+        <label className="analytics-product">
+          Producto
+          <select className={productId ? 'is-active' : undefined} value={product ? productId : ''} onChange={(event) => setProductId(event.target.value)}>
+            <option value="">Todos los productos</option>
+            {[...categories, { id: '', name: 'Sin categoría', is_production: false }].map((category) => {
+              const items = products.filter((item) => (item.category_id ?? '') === category.id || (!category.id && !categoryNames.has(item.category_id ?? '')))
+              if (!items.length) return null
+              return (
+                <optgroup key={category.id || 'none'} label={category.name}>
+                  {items.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                      {multiStore ? ` · ${storeNames.get(item.store_id) ?? ''}` : ''}
+                      {item.active ? '' : ' · inactivo'}
+                    </option>
+                  ))}
+                </optgroup>
+              )
+            })}
+          </select>
+        </label>
       </div>
 
       {!validRange ? (
         <Empty text="Selecciona un rango de fechas válido." />
       ) : (
         <>
+          {product && status && (
+            <section className="panel product-focus">
+              <div>
+                <h2>{product.name}</h2>
+                <p className="muted">
+                  {[categoryNames.get(product.category_id ?? '') ?? 'Sin categoría', storeNames.get(product.store_id), `mín ${product.min_stock}`].filter(Boolean).join(' · ')}
+                </p>
+              </div>
+              <StatusBadge tone={status.tone} label={status.label} short={status.label} />
+              <button type="button" className="icon-button" onClick={() => setProductId('')} aria-label="Ver todos los productos" title="Ver todos los productos">
+                <X aria-hidden size={18} />
+              </button>
+            </section>
+          )}
+
           <section className="stats" aria-label="Resumen del periodo">
-            <Stat icon={ArrowLeftRight} label="Movimientos" value={String(inRange.length)} />
-            <Stat icon={ArrowDownLeft} label="Unidades de entrada" value={String(unitsIn)} tone="ok" />
-            <Stat icon={ArrowUpRight} label="Unidades de salida" value={String(unitsOut)} tone="out" />
+            {product && status ? (
+              <Stat icon={Boxes} label="Existencias" short="Stock" value={String(product.stock)} tone={status.tone === 'off' ? undefined : (status.tone as 'ok' | 'low' | 'out')} />
+            ) : (
+              <Stat icon={ArrowLeftRight} label="Movimientos" short="Movs." value={String(scoped.length)} />
+            )}
+            <Stat icon={ArrowDownLeft} label="Entradas" value={`+${unitsIn}`} />
+            <Stat icon={ArrowUpRight} label="Salidas" value={`−${unitsOut}`} />
+            {product ? (
+              <Stat icon={Gauge} label="Consumo diario" short="Al día" value={decimal.format(perDay)} />
+            ) : (
+              <Stat icon={Scale} label="Balance" value={signed(unitsIn - unitsOut)} />
+            )}
           </section>
+
+          {product && (
+            <section className="panel">
+              <PanelHeader
+                icon={LineChart}
+                title="Existencias"
+                subtitle={coverage === null ? 'Sin salidas en el periodo' : `Alcanza ≈ ${plural(coverage, 'día', 'días')}`}
+              />
+              <StockChart points={stockPoints} min={product.min_stock} current={product.stock} />
+            </section>
+          )}
 
           <section className="panel">
             <PanelHeader
-              title={byMonth ? 'Unidades por mes' : 'Unidades por día'}
+              icon={BarChart3}
+              title="Entradas y salidas"
+              subtitle={byMonth ? 'Por mes' : 'Por día'}
               action={
                 <span className="legend">
                   <i className="in" /> Entradas <i className="out" /> Salidas
                 </span>
               }
             />
-            <div className="bar-chart" role="img" aria-label={`Entradas y salidas: ${unitsIn} unidades de entrada y ${unitsOut} de salida en el periodo`}>
-              {buckets.map((bucket) => (
-                <div className="bar-group" key={bucket.key} title={`${bucket.label}: +${bucket.in} / −${bucket.out}`}>
-                  <div className="bars">
-                    {bucket.in > 0 && <i className="in" style={{ height: `${(bucket.in / max) * 100}%` }} />}
-                    {bucket.out > 0 && <i className="out" style={{ height: `${(bucket.out / max) * 100}%` }} />}
-                  </div>
-                  <small>{bucket.label}</small>
-                </div>
-              ))}
-            </div>
+            <FlowChart buckets={buckets} />
           </section>
 
+          <div className="analytics-grid">
+            <section className="panel">
+              <PanelHeader icon={Layers} title="Por tipo de movimiento" subtitle="Unidades en el periodo" />
+              <ul className="hbar-list">
+                {byType.map((item) => (
+                  <li key={item.value}>
+                    <span className="hbar-label">{item.value === 'ajuste' ? 'Ajuste' : item.label}</span>
+                    <span className="hbar-track">
+                      <i className={`type-${item.value}`} style={{ width: `${(item.units / typeMax) * 100}%` }} />
+                    </span>
+                    <strong className="hbar-value">{item.direction === 'in' ? '+' : '−'}{item.units}</strong>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {!product && (
+              <section className="panel">
+                <PanelHeader icon={TrendingDown} title="Más salidas" subtitle="Toca uno para ver su análisis" />
+                {ranking.length ? (
+                  <ul className="hbar-list">
+                    {ranking.map(([id, total]) => {
+                      const item = productsById.get(id)!
+                      return (
+                        <li key={id}>
+                          <button type="button" className="hbar-row" onClick={() => setProductId(id)} disabled={!products.some((entry) => entry.id === id)}>
+                            <span className="hbar-label">
+                              {item.name}
+                              {multiStore && <small className="muted"> · {storeNames.get(item.store_id)}</small>}
+                            </span>
+                            <span className="hbar-track">
+                              <i className="type-salida" style={{ width: `${(total.out / rankingMax) * 100}%` }} />
+                            </span>
+                            <strong className="hbar-value">−{total.out}</strong>
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                ) : (
+                  <Empty text="Sin salidas en el periodo." />
+                )}
+              </section>
+            )}
+          </div>
+
           <section className="panel">
-            <PanelHeader title="Movimientos del periodo" />
-            <MovementList movements={inRange} productsById={productsById} storeNames={storeNames} />
+            <PanelHeader icon={ArrowLeftRight} title={product ? `Movimientos de ${product.name}` : 'Movimientos del periodo'} subtitle={plural(scoped.length, 'movimiento', 'movimientos')} />
+            <MovementList movements={scoped.slice(0, listLimit)} productsById={productsById} storeNames={storeNames} />
+            {scoped.length > listLimit && (
+              <button type="button" className="show-more" onClick={() => setListLimit((current) => current + 30)}>
+                Ver más ({scoped.length - listLimit} restantes)
+              </button>
+            )}
           </section>
         </>
       )}
     </>
+  )
+}
+
+/** Barras divergentes: entradas hacia arriba y salidas hacia abajo desde el cero. Tocar una columna muestra su detalle. */
+function FlowChart({ buckets }: { buckets: Bucket[] }) {
+  const [active, setActive] = useState<number | null>(null)
+  const top = niceMax(Math.max(0, ...buckets.map((bucket) => Math.max(bucket.in, bucket.out))))
+  const every = Math.ceil(buckets.length / 7)
+  const current = active !== null ? buckets[active] : null
+  const totalIn = buckets.reduce((total, bucket) => total + bucket.in, 0)
+  const totalOut = buckets.reduce((total, bucket) => total + bucket.out, 0)
+  const shown = current ?? { label: 'Todo el periodo', in: totalIn, out: totalOut }
+
+  return (
+    <div className="chart">
+      <p className="chart-readout" aria-live="polite">
+        <strong>{shown.label}</strong>
+        <span className="in">+{shown.in}</span>
+        <span className="out">−{shown.out}</span>
+        <span className="muted">balance {signed(shown.in - shown.out)}</span>
+      </p>
+      <div className="chart-body">
+        <div className="chart-axis" aria-hidden>
+          <span>+{top}</span>
+          <span>+{top / 2}</span>
+          <span>0</span>
+          <span>−{top / 2}</span>
+          <span>−{top}</span>
+        </div>
+        <div className="chart-plot" onMouseLeave={() => setActive(null)}>
+          <div className="chart-grid flow-grid" aria-hidden>
+            <i />
+            <i />
+            <i className="zero" />
+            <i />
+            <i />
+          </div>
+          {buckets.map((bucket, i) => (
+            <button
+              type="button"
+              key={bucket.key}
+              className={`chart-col flow-col ${active === i ? 'is-active' : ''}`}
+              onMouseEnter={() => setActive(i)}
+              onFocus={() => setActive(i)}
+              onClick={() => setActive(i)}
+              aria-label={`${bucket.label}: ${bucket.in} de entrada, ${bucket.out} de salida`}
+            >
+              <span className="flow-up">{bucket.in > 0 && <i className="in" style={{ height: `${(bucket.in / top) * 100}%` }} />}</span>
+              <span className="flow-down">{bucket.out > 0 && <i className="out" style={{ height: `${(bucket.out / top) * 100}%` }} />}</span>
+            </button>
+          ))}
+        </div>
+        <div className="chart-x" aria-hidden>
+          {buckets.map((bucket, i) => (
+            <span key={bucket.key}>{i % every === 0 ? bucket.label : ''}</span>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Línea de existencias al cierre de cada día o mes, con el mínimo como referencia. */
+function StockChart({ points, min, current }: { points: { key: string; label: string; stock: number }[]; min: number; current: number }) {
+  const [active, setActive] = useState<number | null>(null)
+  if (!points.length) return null
+  const top = niceMax(Math.max(min, ...points.map((point) => point.stock)) * 1.15)
+  const every = Math.ceil(points.length / 7)
+  const x = (i: number) => ((i + 0.5) / points.length) * 100
+  const y = (value: number) => 100 - (value / top) * 100
+  const line = points.map((point, i) => `${x(i)},${y(point.stock)}`).join(' ')
+  const area = `${x(0)},100 ${line} ${x(points.length - 1)},100`
+  const marker = active ?? points.length - 1
+  const shown = points[marker]
+  const tone = (value: number) => (value <= 0 ? 'out' : value < min ? 'low' : 'ok')
+
+  return (
+    <div className="chart">
+      <p className="chart-readout" aria-live="polite">
+        <strong>{active === null ? 'Hoy' : shown.label}</strong>
+        <span className={`stock-${tone(active === null ? current : shown.stock)}`}>{active === null ? current : shown.stock} en existencia</span>
+        <span className="muted">mínimo {min}</span>
+      </p>
+      <div className="chart-body">
+        <div className="chart-axis chart-axis-3" aria-hidden>
+          <span>{top}</span>
+          <span>{top / 2}</span>
+          <span>0</span>
+        </div>
+        <div className="chart-plot" onMouseLeave={() => setActive(null)}>
+          <div className="chart-grid" aria-hidden>
+            <i />
+            <i />
+            <i className="zero" />
+          </div>
+          <svg className="stock-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+            <polygon points={area} />
+            <polyline points={line} vectorEffect="non-scaling-stroke" />
+          </svg>
+          {min > 0 && (
+            <div className="min-line" style={{ bottom: `${(min / top) * 100}%` }} aria-hidden>
+              <span>mín {min}</span>
+            </div>
+          )}
+          <span className={`stock-dot dot-${tone(shown.stock)}`} style={{ left: `${x(marker)}%`, bottom: `${(shown.stock / top) * 100}%` }} aria-hidden />
+          {points.map((point, i) => (
+            <button
+              type="button"
+              key={point.key}
+              className={`chart-col ${active === i ? 'is-active' : ''}`}
+              onMouseEnter={() => setActive(i)}
+              onFocus={() => setActive(i)}
+              onClick={() => setActive(i)}
+              aria-label={`${point.label}: ${point.stock} en existencia`}
+            />
+          ))}
+        </div>
+        <div className="chart-x" aria-hidden>
+          {points.map((point, i) => (
+            <span key={point.key}>{i % every === 0 ? point.label : ''}</span>
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }
 

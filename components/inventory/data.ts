@@ -21,15 +21,25 @@ export function translateError(message: string) {
     return 'El registro está en uso y no se puede eliminar.'
   }
   if (/production_dates_check/i.test(message)) return 'La fecha de consumo no puede ser anterior a la de preparación.'
+  if (/column .*active.* does not exist|could not find the 'active' column/i.test(message)) return 'Falta ejecutar la migración 0006_productos_activos.sql en Supabase.'
   if (/row-level security|permission denied/i.test(message)) return 'Tu usuario no tiene permiso para esta acción.'
   if (/JWT|not authenticated|No autenticado/i.test(message)) return 'Tu sesión expiró. Vuelve a iniciar sesión.'
   return message
 }
 
+const PRODUCT_COLUMNS = 'id, name, category_id, stock, min_stock, unit_price, store_id'
+
+/** Si aún no se ejecuta la migración 0006, carga los productos sin la columna "active" (todos activos). */
+async function loadProducts(supabase: SupabaseClient) {
+  const result = await supabase.from('products').select(`${PRODUCT_COLUMNS}, active`).order('name')
+  if (result.error && /active/i.test(result.error.message)) return supabase.from('products').select(PRODUCT_COLUMNS).order('name')
+  return result
+}
+
 export async function loadInventory(supabase: SupabaseClient): Promise<InventoryData> {
   const [stores, products, movements, tags, categories, batches] = await Promise.all([
     supabase.from('stores').select('id, name').order('name'),
-    supabase.from('products').select('id, name, category_id, stock, min_stock, unit_price, store_id').order('name'),
+    loadProducts(supabase),
     supabase
       .from('movements')
       .select('id, product_id, store_id, type, quantity, comment, tags, created_by_email, created_at')
@@ -46,7 +56,7 @@ export async function loadInventory(supabase: SupabaseClient): Promise<Inventory
   ])
   return {
     stores: check<Store[]>(stores),
-    products: check<Product[]>(products).map((product) => ({ ...product, unit_price: Number(product.unit_price) })),
+    products: check<(Omit<Product, 'active'> & { active?: boolean })[]>(products).map((product) => ({ ...product, unit_price: Number(product.unit_price), active: product.active !== false })),
     movements: check<Movement[]>(movements),
     tags: check<Tag[]>(tags),
     categories: check<Category[]>(categories),

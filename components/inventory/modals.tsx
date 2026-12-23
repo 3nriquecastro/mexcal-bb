@@ -244,7 +244,7 @@ export function MovementModal({
           {!available.length && <option value="">No hay productos en esta sucursal</option>}
           {available.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.name} · {item.stock} uds.
+              {item.name} · {item.stock} uds.{item.active ? '' : ' · inactivo'}
             </option>
           ))}
           {onCreateProduct && <option value={NEW_PRODUCT}>+ Nuevo producto…</option>}
@@ -321,6 +321,7 @@ export function ProductModal({
     price: product ? String(product.unit_price) : '',
     store: product?.store_id ?? defaultStore ?? '',
   })
+  const [active, setActive] = useState(product?.active ?? true)
   const [newCategory, setNewCategory] = useState({ name: '', isProduction: preferProduction })
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -347,6 +348,8 @@ export function ProductModal({
       // La categoría nueva se crea en el mismo paso; si ya existía con ese nombre, se reutiliza.
       const categoryId = creatingCategory ? await findOrCreateCategory(supabase, categoryName, newCategory.isProduction) : form.category
       const values: Record<string, unknown> = { name, category_id: categoryId, min_stock: min, unit_price: price, store_id: form.store }
+      // Solo se envía si cambia, para no depender de la migración 0006 al editar otros datos.
+      if (active !== (product?.active ?? true)) values.active = active
       // Las existencias de un producto existente solo cambian mediante movimientos (queda historial).
       if (product) await upsertRow(supabase, 'products', values, product.id)
       else createdId = await insertRow(supabase, 'products', { ...values, stock })
@@ -413,10 +416,15 @@ export function ProductModal({
           <input type="number" inputMode="numeric" min="0" step="1" placeholder="0" value={form.min} onChange={set('min')} />
         </label>
         <label>
-          Precio (MXN)
+          Precio (€)
           <input type="number" inputMode="decimal" min="0" step="0.01" placeholder="0" value={form.price} onChange={set('price')} />
         </label>
       </div>
+      <label className="checkbox toggle-field">
+        <input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />
+        Activo
+        <small className="field-hint">Desactívalo en productos de temporada: siguen en el inventario pero no aparecen en las alertas.</small>
+      </label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>
@@ -496,6 +504,7 @@ export function BatchModal({
           {options.map((product) => (
             <option key={product.id} value={product.id}>
               {product.name}
+              {product.active ? '' : ' · inactivo'}
               {initialStore === ALL_STORES ? ` · ${storeNames.get(product.store_id) ?? ''}` : ''}
             </option>
           ))}

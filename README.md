@@ -17,7 +17,7 @@ Los permisos se aplican en la base de datos (Row Level Security), no solo en la 
 ## Configuración
 
 1. Crea un proyecto en [Supabase](https://supabase.com).
-2. En **SQL Editor**, ejecuta el contenido de cada archivo de `supabase/migrations/` en orden: `0001_init.sql`, `0002_categorias.sql`, `0003_produccion.sql`, `0004_etiquetas.sql` y `0005_etiquetas_solo_admin.sql`.
+2. En **SQL Editor**, ejecuta el contenido de cada archivo de `supabase/migrations/` en orden: `0001_init.sql`, `0002_categorias.sql`, `0003_produccion.sql`, `0004_etiquetas.sql`, `0005_etiquetas_solo_admin.sql` y `0006_productos_activos.sql`.
 3. En **Authentication → Providers → Email**, desactiva *Allow new users to sign up* (los usuarios solo los crea el administrador).
 4. En **Authentication → Users → Add user**, crea los dos usuarios (correo y contraseña).
 5. Asigna el rol de administrador a uno de ellos (el otro queda como `operador`):
