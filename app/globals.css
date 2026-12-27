@@ -3,8 +3,6 @@
 /* Fuentes de la marca: se cargan desde public/fonts si están (ver public/fonts/LEEME.md). */
 @font-face { font-family: 'Vienna Woodtype Rough'; src: local('Vienna Woodtype Rough'), url('/fonts/vienna-woodtype-rough.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'Weekend Tabloid JNL'; src: local('Weekend Tabloid JNL'), url('/fonts/weekend-tabloid-jnl.woff2') format('woff2'); font-display: swap; }
-@font-face { font-family: 'Chalkella'; src: local('Chalkella Regular'), local('Chalkella'), url('/fonts/chalkella-regular.woff2') format('woff2'); font-display: swap; }
-@font-face { font-family: 'Wayside Colorado'; src: local('Wayside Colorado Fill'), local('Wayside Colorado'), url('/fonts/wayside-colorado-fill.woff2') format('woff2'); font-display: swap; }
 
 :root {
   --black: #000;
@@ -22,7 +20,7 @@
   --red-soft: #fee2e2;
   --radius: 6px;
   --font-title: 'Vienna Woodtype Rough', 'Weekend Tabloid JNL', var(--font-title-fallback), Impact, 'Arial Narrow', sans-serif;
-  --font-subtitle: 'Chalkella', 'Wayside Colorado', var(--font-subtitle-fallback), 'Segoe Print', cursive;
+  --font-subtitle: var(--font-subtitle-brand), 'Arial Narrow', sans-serif;
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   color-scheme: light;
 }
@@ -319,7 +317,7 @@ tr.is-inactive td.c-stock { font-weight: 400; color: var(--gray-600); }
 .modal-header h2 { font-size: 26px; }
 .product-focus h2 { font-size: 24px; }
 .login-title { font-size: 34px; }
-.panel-header p, .modal-header p, .stat-label, .login-subtitle { font-family: var(--font-subtitle); font-size: 15px; letter-spacing: .01em; }
+.panel-header p, .modal-header p, .stat-label, .login-subtitle { font-family: var(--font-subtitle); font-weight: 700; font-size: 19px; line-height: 1.15; letter-spacing: .03em; }
 .brand-logo { display: block; width: 132px; height: auto; }
 .login-logo { display: block; width: min(260px, 70vw); height: auto; margin: 0 auto; }
 .login-page { gap: 28px; align-content: center; }
@@ -458,7 +456,7 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
   /* Paneles */
   .panel-header { align-items: center; padding: 8px 12px; }
   .panel-header h2 { font-size: 19px !important; }
-  .panel-header p, .stat-label { font-size: 13px !important; }
+  .panel-header p, .stat-label { font-size: 15px !important; letter-spacing: 0 !important; }
   .product-focus h2 { font-size: 20px !important; }
   .panel-header > div { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   .panel-header h2 { flex-shrink: 0; }
