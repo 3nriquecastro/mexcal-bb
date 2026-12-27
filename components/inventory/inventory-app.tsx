@@ -324,7 +324,8 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="sidebar-top">
-          <span className="brand">Mexcal</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="brand-logo" src="/logo-blanco.png" alt="Mexcal" width={373} height={208} />
         </div>
         <nav aria-label="Secciones">
           {SECTIONS.map(({ label }) => {

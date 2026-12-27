@@ -1,5 +1,11 @@
 /* Mexcal · estilos en blanco y negro con colores de estado */
 
+/* Fuentes de la marca: se cargan desde public/fonts si están (ver public/fonts/LEEME.md). */
+@font-face { font-family: 'Vienna Woodtype Rough'; src: local('Vienna Woodtype Rough'), url('/fonts/vienna-woodtype-rough.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Weekend Tabloid JNL'; src: local('Weekend Tabloid JNL'), url('/fonts/weekend-tabloid-jnl.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Chalkella'; src: local('Chalkella Regular'), local('Chalkella'), url('/fonts/chalkella-regular.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Wayside Colorado'; src: local('Wayside Colorado Fill'), local('Wayside Colorado'), url('/fonts/wayside-colorado-fill.woff2') format('woff2'); font-display: swap; }
+
 :root {
   --black: #000;
   --white: #fff;
@@ -15,6 +21,8 @@
   --red: #b91c1c;
   --red-soft: #fee2e2;
   --radius: 6px;
+  --font-title: 'Vienna Woodtype Rough', 'Weekend Tabloid JNL', var(--font-title-fallback), Impact, 'Arial Narrow', sans-serif;
+  --font-subtitle: 'Chalkella', 'Wayside Colorado', var(--font-subtitle-fallback), 'Segoe Print', cursive;
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   color-scheme: light;
 }
@@ -64,9 +72,8 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
 /* Inicio de sesión */
 .login-page { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; background: var(--black); }
 .login-card { width: min(100%, 360px); display: flex; flex-direction: column; gap: 24px; padding: 32px 24px; background: var(--white); border-radius: 10px; }
-.login-kicker { color: var(--gray-600); font-size: 13px; font-weight: 600; text-align: center; text-transform: uppercase; letter-spacing: .08em; }
 .login-title { margin-top: 6px; text-align: center; font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
-.login-brand { text-align: center; font-size: 32px; font-weight: 700; letter-spacing: -.02em; }
+.login-brand { text-align: center; font-family: var(--font-title); font-size: 40px; font-weight: 400; letter-spacing: .02em; text-transform: uppercase; }
 .login-form { display: flex; flex-direction: column; gap: 16px; }
 .form-error, .notice {
   padding: 10px 12px; border: 1px solid var(--black); border-radius: var(--radius);
@@ -85,7 +92,6 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
   padding: 20px 12px; background: var(--black); color: var(--white);
 }
 .sidebar-top { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
-.brand { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
 .sidebar nav { display: flex; flex-direction: column; gap: 2px; }
 .nav-item {
   display: flex; align-items: center; justify-content: space-between;
@@ -136,10 +142,10 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
 .stack { display: flex; flex-direction: column; gap: 16px; }
 .stack > .panel + .panel { margin-top: 0; }
 .panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px; border-bottom: 1px solid var(--gray-300); }
-.panel-header h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; }
+.panel-header h2 { display: flex; align-items: center; gap: 8px; }
 .link-action { display: inline-flex; align-items: center; gap: 4px; padding: 6px 8px; border: 0; border-radius: var(--radius); background: none; font-weight: 600; white-space: nowrap; }
 .link-action:hover { background: var(--gray-100); }
-.panel-header p { margin-top: 2px; color: var(--gray-600); font-size: 13px; }
+.panel-header p { margin-top: 2px; color: var(--gray-600); }
 .two-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .two-columns > .panel + .panel { margin-top: 0; }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px; color: var(--gray-600); text-align: center; }
@@ -155,7 +161,7 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
   border: 1px solid var(--gray-300); border-radius: 8px; background: var(--white);
 }
 .stat-icon { grid-area: icon; width: 16px; height: 16px; color: var(--gray-600); }
-.stat-label { grid-area: label; color: var(--gray-600); font-size: 13px; }
+.stat-label { grid-area: label; color: var(--gray-600); }
 .stat strong { grid-area: value; font-size: 24px; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .stat-ok .stat-icon { color: var(--green); }
 .stat-low .stat-icon { color: var(--orange); }
@@ -212,7 +218,7 @@ td strong { display: block; font-weight: 600; }
 .legend i.out { margin-left: 8px; background: var(--red); }
 .product-focus { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
 .product-focus > div { flex: 1; min-width: 0; }
-.product-focus h2 { margin: 0; font-size: 18px; }
+.product-focus h2 { margin: 0; }
 .product-focus p { margin: 2px 0 0; font-size: 13px; }
 .analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 16px; }
 .analytics-grid + .panel { margin-top: 16px; }
@@ -304,10 +310,25 @@ tr.is-inactive td.c-stock { font-weight: 400; color: var(--gray-600); }
 .employee-row-label { flex: 1 1 auto; font-size: 13px; font-weight: 600; }
 .employee-sign .inline-link { align-self: flex-start; }
 
+/* Tipografía de la marca: títulos en madera rústica, subtítulos a mano. Datos y formularios en la letra del sistema. */
+.page-header h1, .panel-header h2, .modal-header h2, .login-title, .blocked h2, .product-focus h2 {
+  font-family: var(--font-title); font-weight: 400; letter-spacing: .02em; line-height: 1.05; text-transform: uppercase;
+}
+.page-header h1 { font-size: 34px; }
+.panel-header h2 { font-size: 22px; }
+.modal-header h2 { font-size: 26px; }
+.product-focus h2 { font-size: 24px; }
+.login-title { font-size: 34px; }
+.panel-header p, .modal-header p, .stat-label, .login-subtitle { font-family: var(--font-subtitle); font-size: 15px; letter-spacing: .01em; }
+.brand-logo { display: block; width: 132px; height: auto; }
+.login-logo { display: block; width: min(260px, 70vw); height: auto; margin: 0 auto; }
+.login-page { gap: 28px; align-content: center; }
+.login-subtitle { color: var(--gray-600); text-align: center; }
+
 /* Acceso restringido */
 .blocked { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 50vh; padding: 32px 16px; border: 1px solid var(--black); border-radius: 8px; background: var(--black); color: var(--white); text-align: center; }
 .blocked svg { color: #bdbdbd; }
-.blocked h2 { font-size: clamp(24px, 4vw, 36px); font-weight: 700; letter-spacing: -.02em; }
+.blocked h2 { font-size: clamp(30px, 5vw, 48px) !important; }
 .blocked p { color: #bdbdbd; font-size: 18px; }
 
 /* Configuración */
@@ -326,8 +347,7 @@ tr.is-inactive td.c-stock { font-weight: 400; color: var(--gray-600); }
   padding: 20px; background: var(--white); border-radius: 10px;
 }
 .modal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.modal-header h2 { font-size: 18px; font-weight: 700; }
-.modal-header p { margin-top: 2px; color: var(--gray-600); font-size: 13px; }
+.modal-header p { margin-top: 2px; color: var(--gray-600); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .form-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -402,7 +422,7 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 
   /* Encabezado: actualizar, título y sucursal en una línea */
   .page-header { gap: 8px; margin-bottom: 10px; }
-  .page-header h1 { min-width: 0; font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .page-header h1 { min-width: 0; font-size: 26px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .refresh-button { width: 36px; height: 36px; }
   .header-filter { flex: 0 1 140px; }
 
@@ -437,7 +457,9 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 
   /* Paneles */
   .panel-header { align-items: center; padding: 8px 12px; }
-  .panel-header h2 { font-size: 15px; }
+  .panel-header h2 { font-size: 19px !important; }
+  .panel-header p, .stat-label { font-size: 13px !important; }
+  .product-focus h2 { font-size: 20px !important; }
   .panel-header > div { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   .panel-header h2 { flex-shrink: 0; }
   .panel-header p { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
@@ -501,7 +523,6 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
   .hbar-list { padding: 4px 10px 8px; }
   .hbar-list > li, .hbar-row { padding: 4px 0; gap: 8px; }
   .product-focus { padding: 8px 10px; margin-bottom: 10px; }
-  .product-focus h2 { font-size: 16px; }
 
   /* Configuración: campo, casilla y botón en una sola línea */
   .inline-form { flex-wrap: nowrap; align-items: center; padding: 8px 12px; }
