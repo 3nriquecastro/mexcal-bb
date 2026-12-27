@@ -20,12 +20,14 @@ export default async function Home() {
 
   return (
     <main className="login-page">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="login-logo" src="/logo-blanco.png" alt="Mexcal · Cuisine mexicaine contemporaine" width={373} height={208} />
       <section className="login-card" aria-labelledby="login-title">
         <div>
-          <p className="login-kicker">Mexcal</p>
           <h1 id="login-title" className="login-title">
             {title}
           </h1>
+          <p className="login-subtitle">Inventario</p>
         </div>
         <LoginForm />
       </section>
