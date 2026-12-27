@@ -1,13 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState, type FocusEvent, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FocusEvent, type FormEvent, type ReactNode, type RefObject } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ArrowDownToLine, ArrowUpFromLine, Check, KeyRound, Minus, Plus, Save, UserCheck, X, type LucideIcon } from 'lucide-react'
-import { findOrCreateCategory, insertRow, registerBatch, registerMovement, translateError, upsertRow, verifyEmployeePin } from './data'
-import { normalizeTag, toDateInput } from './format'
+import { ArrowDownToLine, ArrowUpFromLine, Check, KeyRound, Minus, Plus, Save, TriangleAlert, UserCheck, Users, X, type LucideIcon } from 'lucide-react'
+import { findOrCreateCategory, insertRow, registerBatch, registerMovement, saveEmployee, translateError, upsertRow, verifyEmployeePin } from './data'
+import { toDateInput } from './format'
 import {
   ALL_STORES, CONTAINERS, MOVEMENT_TYPES,
-  type Category, type Container, type Employee, type MovementType, type Product, type Store, type Tag,
+  type Category, type Container, type Employee, type MovementType, type Product, type Store,
 } from './types'
 
 /** Ejecuta una mutación y recarga los datos. Devuelve el mensaje de error o null. */
@@ -78,76 +78,6 @@ function DialogHeader({ id, title, onClose }: { id: string; title: string; onClo
 }
 
 /** Selección de etiquetas; el administrador también puede crear nuevas desde aquí. */
-function TagPicker({ tags, selected, onChange, canCreate, supabase, mutate }: {
-  tags: Tag[]
-  /** Solo el administrador puede crear etiquetas; los colaboradores eligen entre las existentes. */
-  canCreate: boolean
-  selected: string[]
-  onChange: (tags: string[]) => void
-  supabase: SupabaseClient
-  mutate: Mutate
-}) {
-  const [draft, setDraft] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
-  const toggle = (name: string) => onChange(selected.includes(name) ? selected.filter((item) => item !== name) : [...selected, name])
-
-  const create = async () => {
-    const name = normalizeTag(draft)
-    if (!name) return
-    const existing = tags.find((tag) => tag.name.toLowerCase() === name)
-    if (!existing) {
-      setCreating(true)
-      const failure = await mutate(() => upsertRow(supabase, 'tags', { name }), false)
-      setCreating(false)
-      if (failure) return setError(failure)
-    }
-    setError(null)
-    setDraft('')
-    if (!selected.includes(existing?.name ?? name)) onChange([...selected, existing?.name ?? name])
-  }
-
-  return (
-    <fieldset className="tag-field">
-      <legend>Etiquetas</legend>
-      {tags.length > 0 && (
-        <div className="tag-options">
-          {tags.map((tag) => (
-            <button type="button" key={tag.id} aria-pressed={selected.includes(tag.name)} className={`tag-option ${selected.includes(tag.name) ? 'selected' : ''}`} onClick={() => toggle(tag.name)}>
-              {selected.includes(tag.name) && <Check aria-hidden size={14} />}
-              {tag.name}
-            </button>
-          ))}
-        </div>
-      )}
-      {!tags.length && <small>Aún no hay etiquetas.{canCreate ? '' : ' El administrador puede crearlas en Configuración.'}</small>}
-      {canCreate && (
-        <div className="tag-create">
-          <input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              // Enter crea la etiqueta en lugar de enviar el formulario.
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                void create()
-              }
-            }}
-            placeholder="Nueva etiqueta, ej. recibe-juan"
-            aria-label="Nueva etiqueta"
-            maxLength={40}
-          />
-          <button type="button" className="button button-secondary" onClick={() => void create()} disabled={creating || !normalizeTag(draft)}>
-            <Plus aria-hidden size={18} />
-            Crear
-          </button>
-        </div>
-      )}
-      {error && <small role="alert">{error}</small>}
-    </fieldset>
-  )
-}
-
 const TYPE_ICONS: Record<MovementType, LucideIcon> = {
   entrada: ArrowDownToLine,
   salida: ArrowUpFromLine,
@@ -157,50 +87,118 @@ const TYPE_ICONS: Record<MovementType, LucideIcon> = {
 
 export type Signer = { id: string; name: string; token: string }
 
-/** Firma con PIN: el empleado elige su nombre y escribe su PIN de 4 números; se comprueba en el servidor. */
-function EmployeeSign({ employees, required, supabase, signer, onChange }: {
+const onlyDigits = (value: string) => value.replace(/\D/g, '').slice(0, 4)
+
+/** Campo de PIN de 4 números con teclado numérico. */
+function PinInput({ value, onChange, label, inputRef, readOnly, placeholder = 'PIN' }: {
+  value: string
+  onChange: (digits: string) => void
+  label: string
+  inputRef?: RefObject<HTMLInputElement | null>
+  readOnly?: boolean
+  placeholder?: string
+}) {
+  return (
+    <input
+      ref={inputRef}
+      className="pin-input"
+      type="password"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      autoComplete="off"
+      placeholder={placeholder}
+      aria-label={label}
+      value={value}
+      onChange={(event) => onChange(onlyDigits(event.target.value))}
+      onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
+      readOnly={readOnly}
+    />
+  )
+}
+
+/**
+ * Empleado que registra: se elige su nombre y se escribe su PIN (se comprueba en el servidor).
+ * Un empleado sin PIN no puede firmar; el administrador puede asignárselo aquí mismo o dar de alta uno nuevo.
+ */
+function EmployeePicker({ employees, required, isAdmin, supabase, mutate, signer, onChange }: {
   employees: Employee[]
   required: boolean
+  isAdmin: boolean
   supabase: SupabaseClient
+  mutate: Mutate
   signer: Signer | null
   onChange: (signer: Signer | null) => void
 }) {
-  const [employeeId, setEmployeeId] = useState('')
+  const [chosenId, setChosenId] = useState('')
   const [pin, setPin] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [checking, setChecking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [draft, setDraft] = useState({ name: '', pin: '' })
   const pinRef = useRef<HTMLInputElement>(null)
+  const chosen = employees.find((item) => item.id === chosenId)
   const focusPin = () => setTimeout(() => pinRef.current?.focus(), 0)
 
   const choose = (id: string) => {
-    setEmployeeId(id)
+    setChosenId(id === chosenId ? '' : id)
     setPin('')
     setError(null)
     onChange(null)
-    if (id) focusPin()
+    if (id !== chosenId) focusPin()
   }
 
   const verify = async (digits: string) => {
-    setChecking(true)
+    if (!chosen) return
+    setBusy(true)
     try {
-      const token = await verifyEmployeePin(supabase, employeeId, digits)
+      const token = await verifyEmployeePin(supabase, chosen.id, digits)
       setError(null)
-      onChange({ id: employeeId, name: employees.find((item) => item.id === employeeId)?.name ?? '', token })
+      onChange({ id: chosen.id, name: chosen.name, token })
     } catch (err) {
       setError(translateError(err instanceof Error ? err.message : 'No se pudo comprobar el PIN.'))
       setPin('')
       focusPin()
     } finally {
-      setChecking(false)
+      setBusy(false)
     }
   }
 
-  const typePin = (value: string) => {
-    const digits = value.replace(/\D/g, '').slice(0, 4)
+  const typePin = (digits: string) => {
     setPin(digits)
     setError(null)
     // Se comprueba solo al escribir el cuarto número, sin botón extra.
     if (digits.length === 4) void verify(digits)
+  }
+
+  // Administrador: asigna el PIN que falta. Después el empleado lo escribe para firmar.
+  const assignPin = async () => {
+    if (!chosen || pin.length !== 4) return setError('El PIN debe tener exactamente 4 números.')
+    setBusy(true)
+    const failure = await mutate(() => saveEmployee(supabase, { id: chosen.id, name: chosen.name, pin, active: true }), false)
+    setBusy(false)
+    setPin('')
+    setError(failure)
+    if (!failure) focusPin()
+  }
+
+  const createEmployee = async () => {
+    const name = draft.name.trim().replace(/\s+/g, ' ')
+    if (!name) return setError('Escribe el nombre del empleado.')
+    if (draft.pin.length !== 4) return setError('Asigna un PIN de 4 números.')
+    setBusy(true)
+    let id: string | null = null
+    const failure = await mutate(async () => {
+      id = await saveEmployee(supabase, { id: null, name, pin: draft.pin, active: true })
+    }, false)
+    setBusy(false)
+    if (failure) return setError(failure)
+    setError(null)
+    setCreating(false)
+    setDraft({ name: '', pin: '' })
+    if (id) {
+      setChosenId(id)
+      focusPin()
+    }
   }
 
   if (signer) {
@@ -220,39 +218,77 @@ function EmployeeSign({ employees, required, supabase, signer, onChange }: {
   return (
     <fieldset className="employee-sign">
       <legend>
-        <KeyRound aria-hidden size={16} />
-        ¿Quién registra?{required ? '' : ' (opcional)'}
+        <Users aria-hidden size={16} />
+        Empleado{required ? '' : ' (opcional)'}
       </legend>
-      <div className="employee-row">
-        <select value={employeeId} onChange={(event) => choose(event.target.value)} aria-label="Tu nombre">
-          <option value="">Elige tu nombre</option>
+      {employees.length > 0 ? (
+        <div className="tag-options" role="group" aria-label="Elige al empleado">
           {employees.map((item) => (
-            <option key={item.id} value={item.id}>
+            <button
+              type="button"
+              key={item.id}
+              aria-pressed={chosenId === item.id}
+              className={`tag-option ${chosenId === item.id ? 'selected' : ''} ${item.has_pin ? '' : 'no-pin'}`}
+              onClick={() => choose(item.id)}
+              title={item.has_pin ? undefined : 'Sin PIN asignado'}
+            >
+              {chosenId === item.id && <Check aria-hidden size={14} />}
               {item.name}
-            </option>
+              {!item.has_pin && <TriangleAlert aria-label="sin PIN" size={13} />}
+            </button>
           ))}
-        </select>
-        {employeeId && (
+        </div>
+      ) : (
+        <small className="field-hint">{isAdmin ? 'Aún no hay empleados. Da de alta el primero:' : 'Aún no hay empleados. Pide al administrador que los dé de alta.'}</small>
+      )}
+
+      {chosen && chosen.has_pin && (
+        <div className="employee-row">
+          <span className="employee-row-label">PIN de {chosen.name}</span>
+          <PinInput inputRef={pinRef} value={pin} onChange={typePin} label={`PIN de ${chosen.name}`} readOnly={busy} />
+        </div>
+      )}
+      {chosen && !chosen.has_pin && !isAdmin && (
+        <small className="field-hint field-warning" role="alert">{chosen.name} aún no tiene PIN. Pide al administrador que se lo asigne.</small>
+      )}
+      {chosen && !chosen.has_pin && isAdmin && (
+        <div className="employee-row">
+          <span className="employee-row-label field-warning">{chosen.name} no tiene PIN. Asígnale uno:</span>
+          <PinInput inputRef={pinRef} value={pin} onChange={setPin} label={`Nuevo PIN para ${chosen.name}`} readOnly={busy} />
+          <button type="button" className="button button-secondary" onClick={() => void assignPin()} disabled={busy || pin.length !== 4}>
+            <KeyRound aria-hidden size={18} />
+            Guardar
+          </button>
+        </div>
+      )}
+
+      {isAdmin && (creating || !employees.length ? (
+        <div className="employee-row">
           <input
-            ref={pinRef}
-            className="pin-input"
-            type="password"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            autoComplete="off"
-            placeholder="PIN"
-            aria-label="Tu PIN de 4 números"
-            value={pin}
-            onChange={(event) => typePin(event.target.value)}
+            value={draft.name}
+            onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
             onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
-            readOnly={checking}
+            placeholder="Nombre del empleado"
+            aria-label="Nombre del nuevo empleado"
+            maxLength={60}
           />
-        )}
-      </div>
+          <PinInput value={draft.pin} onChange={(digits) => setDraft((current) => ({ ...current, pin: digits }))} label="PIN del nuevo empleado" />
+          <button type="button" className="button button-secondary" onClick={() => void createEmployee()} disabled={busy}>
+            <Plus aria-hidden size={18} />
+            Crear
+          </button>
+        </div>
+      ) : (
+        <button type="button" className="inline-link" onClick={() => setCreating(true)}>
+          <Plus aria-hidden size={16} />
+          Nuevo empleado
+        </button>
+      ))}
+
       {error ? (
         <small className="field-hint field-error" role="alert">{error}</small>
       ) : (
-        employeeId && <small className="field-hint">{checking ? 'Comprobando…' : 'Escribe tu PIN de 4 números.'}</small>
+        chosen?.has_pin && <small className="field-hint">{busy ? 'Comprobando…' : 'Escribe el PIN de 4 números.'}</small>
       )}
     </fieldset>
   )
@@ -271,7 +307,7 @@ function CreateProductLink({ onClick }: { onClick: () => void }) {
 }
 
 export function MovementModal({
-  products, stores, tags, canCreateTags, employees, requirePin, initialStore, initialProduct, onCreateProduct, supabase, mutate, onClose,
+  products, stores, isAdmin, employees, requirePin, initialStore, initialProduct, onCreateProduct, supabase, mutate, onClose,
 }: {
   /** Empleados activos que firman con PIN. */
   employees: Employee[]
@@ -283,8 +319,8 @@ export function MovementModal({
   onCreateProduct?: () => void
   products: Product[]
   stores: Store[]
-  tags: Tag[]
-  canCreateTags: boolean
+  /** El administrador no necesita PIN y puede asignarlo o dar de alta empleados desde aquí. */
+  isAdmin: boolean
   initialStore: string
   supabase: SupabaseClient
   mutate: Mutate
@@ -297,7 +333,6 @@ export function MovementModal({
   const [type, setType] = useState<MovementType>('entrada')
   const [quantity, setQuantity] = useState('1')
   const [comment, setComment] = useState('')
-  const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -317,11 +352,11 @@ export function MovementModal({
     if (!product) return setError('Selecciona un producto de la sucursal.')
     if (!Number.isInteger(amount) || amount <= 0) return setError('La cantidad debe ser un número entero positivo.')
     if (direction === 'out' && amount > product.stock) return setError(`La cantidad supera las existencias disponibles (${product.stock}).`)
-    if (requirePin && !signer) return setError('Elige tu nombre y escribe tu PIN.')
+    if (requirePin && !signer) return setError('Elige al empleado y escribe su PIN.')
     setError(null)
     setSaving(true)
     const failure = await mutate(
-      () => registerMovement(supabase, { productId: product.id, type, quantity: amount, comment, tags: selectedTags, employeeToken: signer?.token }),
+      () => registerMovement(supabase, { productId: product.id, type, quantity: amount, comment, tags: [], employeeToken: signer?.token }),
       false,
     )
     setSaving(false)
@@ -388,8 +423,7 @@ export function MovementModal({
         Comentario opcional
         <input value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Motivo de la operación" maxLength={300} />
       </label>
-      <TagPicker tags={tags} selected={selectedTags} onChange={setSelectedTags} canCreate={canCreateTags} supabase={supabase} mutate={mutate} />
-      {employees.length > 0 && <EmployeeSign employees={employees} required={requirePin} supabase={supabase} signer={signer} onChange={(next) => { setSigner(next); if (next) setError(null) }} />}
+      <EmployeePicker employees={employees} required={requirePin} isAdmin={isAdmin} supabase={supabase} mutate={mutate} signer={signer} onChange={(next) => { setSigner(next); if (next) setError(null) }} />
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>
@@ -552,7 +586,7 @@ export function ProductModal({
 }
 
 export function BatchModal({
-  products, storeNames, tags, canCreateTags, employees, requirePin, initialStore, initialProduct, onCreateProduct, supabase, mutate, onClose,
+  products, storeNames, isAdmin, employees, requirePin, initialStore, initialProduct, onCreateProduct, supabase, mutate, onClose,
 }: {
   employees: Employee[]
   requirePin: boolean
@@ -563,8 +597,8 @@ export function BatchModal({
   /** Producto preseleccionado al abrir desde la lista de producción. */
   initialProduct?: string
   storeNames: Map<string, string>
-  tags: Tag[]
-  canCreateTags: boolean
+  /** El administrador no necesita PIN y puede asignarlo o dar de alta empleados desde aquí. */
+  isAdmin: boolean
   initialStore: string
   supabase: SupabaseClient
   mutate: Mutate
@@ -579,7 +613,6 @@ export function BatchModal({
   const [preparedOn, setPreparedOn] = useState(today)
   const [consumeBy, setConsumeBy] = useState(today)
   const [signer, setSigner] = useState<Signer | null>(null)
-  const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -595,11 +628,11 @@ export function BatchModal({
     if (!Number.isInteger(amount) || amount <= 0) return setError('La cantidad debe ser un número entero positivo.')
     if (!preparedOn || !consumeBy) return setError('Indica la fecha de preparación y la de consumo.')
     if (consumeBy < preparedOn) return setError('La fecha de consumo no puede ser anterior a la de preparación.')
-    if (requirePin && !signer) return setError('Elige tu nombre y escribe tu PIN.')
+    if (requirePin && !signer) return setError('Elige al empleado y escribe su PIN.')
     setError(null)
     setSaving(true)
     const failure = await mutate(
-      () => registerBatch(supabase, { productId, quantity: amount, container, preparedOn, consumeBy, tags: selectedTags, employeeToken: signer?.token }),
+      () => registerBatch(supabase, { productId, quantity: amount, container, preparedOn, consumeBy, tags: [], employeeToken: signer?.token }),
       false,
     )
     setSaving(false)
@@ -661,8 +694,7 @@ export function BatchModal({
           <input type="date" value={consumeBy} min={preparedOn} onChange={(event) => setConsumeBy(event.target.value)} required />
         </label>
       </div>
-      <TagPicker tags={tags} selected={selectedTags} onChange={setSelectedTags} canCreate={canCreateTags} supabase={supabase} mutate={mutate} />
-      {employees.length > 0 && <EmployeeSign employees={employees} required={requirePin} supabase={supabase} signer={signer} onChange={(next) => { setSigner(next); if (next) setError(null) }} />}
+      <EmployeePicker employees={employees} required={requirePin} isAdmin={isAdmin} supabase={supabase} mutate={mutate} signer={signer} onChange={(next) => { setSigner(next); if (next) setError(null) }} />
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>

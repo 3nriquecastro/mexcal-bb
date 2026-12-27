@@ -28,9 +28,9 @@ export type Movement = {
   created_at: string
 }
 
-export type Tag = { id: string; name: string }
 export type Category = { id: string; name: string; is_production: boolean }
-export type Employee = { id: string; name: string; active: boolean }
+/** has_pin: falso en empleados que venían de las etiquetas y aún no tienen PIN. */
+export type Employee = { id: string; name: string; active: boolean; has_pin: boolean }
 
 export type Container = 'bac' | 'medio_bac' | 'cubeta'
 
@@ -63,7 +63,6 @@ export type InventoryData = {
   stores: Store[]
   products: Product[]
   movements: Movement[]
-  tags: Tag[]
   categories: Category[]
   batches: ProductionBatch[]
   employees: Employee[]

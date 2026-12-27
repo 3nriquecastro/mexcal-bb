@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Category, Container, Employee, InventoryData, Movement, MovementType, Product, ProductionBatch, Store, Tag } from './types'
+import type { Category, Container, Employee, InventoryData, Movement, MovementType, Product, ProductionBatch, Store } from './types'
 
 const MOVEMENTS_LIMIT = 1000
 
@@ -14,7 +14,6 @@ export function translateError(message: string) {
   if (/duplicate key value/i.test(message)) {
     if (/categories/i.test(message)) return 'Ya existe una categoría con ese nombre.'
     if (/stores/i.test(message)) return 'Ya existe una sucursal con ese nombre.'
-    if (/tags/i.test(message)) return 'Esa etiqueta ya existe.'
     return 'Ese registro ya existe.'
   }
   if (/violates foreign key constraint/i.test(message)) {
@@ -49,32 +48,30 @@ async function loadProducts(supabase: SupabaseClient) {
 }
 
 export async function loadInventory(supabase: SupabaseClient): Promise<InventoryData> {
-  const [stores, products, movements, tags, categories, batches, employees] = await Promise.all([
+  const [stores, products, movements, categories, batches, employees] = await Promise.all([
     supabase.from('stores').select('id, name').order('name'),
     loadProducts(supabase),
     withFallback((columns) =>
       supabase.from('movements').select(columns).order('created_at', { ascending: false }).limit(MOVEMENTS_LIMIT),
       'id, product_id, store_id, type, quantity, comment, tags, created_by_email, created_at', 'employee_name'),
-    supabase.from('tags').select('id, name').order('name'),
     supabase.from('categories').select('id, name, is_production').order('name'),
     withFallback((columns) =>
       supabase.from('production_batches').select(columns).order('prepared_on', { ascending: false }).order('created_at', { ascending: false }).limit(MOVEMENTS_LIMIT),
       'id, product_id, store_id, quantity, container, prepared_on, consume_by, tags, created_by_email, created_at', 'employee_name'),
-    supabase.from('employees').select('id, name, active').order('name'),
+    withFallback((columns) => supabase.from('employees').select(columns).order('name'), 'id, name, active', 'has_pin'),
   ])
   return {
     stores: check<Store[]>(stores),
     products: check<(Omit<Product, 'active'> & { active?: boolean })[]>(products).map((product) => ({ ...product, unit_price: Number(product.unit_price), active: product.active !== false })),
     movements: check<Movement[]>(movements),
-    tags: check<Tag[]>(tags),
     categories: check<Category[]>(categories),
     batches: check<ProductionBatch[]>(batches),
     // Antes de la migración 0007 la tabla no existe: sin empleados no se pide PIN.
-    employees: employees.error ? [] : ((employees.data ?? []) as Employee[]),
+    employees: employees.error ? [] : ((employees.data ?? []) as (Omit<Employee, 'has_pin'> & { has_pin?: boolean })[]).map((item) => ({ ...item, has_pin: item.has_pin !== false })),
   }
 }
 
-type Table = 'stores' | 'tags' | 'products' | 'categories' | 'production_batches' | 'employees'
+type Table = 'stores' | 'products' | 'categories' | 'production_batches' | 'employees'
 
 export async function upsertRow(supabase: SupabaseClient, table: Table, values: Record<string, unknown>, id?: string | null) {
   const query = id ? supabase.from(table).update(values).eq('id', id) : supabase.from(table).insert(values)
@@ -122,8 +119,8 @@ export async function verifyEmployeePin(supabase: SupabaseClient, employeeId: st
 }
 
 /** Alta o edición de empleado (solo administrador). Sin PIN al editar, se conserva el actual. */
-export async function saveEmployee(supabase: SupabaseClient, input: { id: string | null; name: string; pin: string; active: boolean }) {
-  check(await supabase.rpc('save_employee', { p_id: input.id, p_name: input.name, p_pin: input.pin || null, p_active: input.active }))
+export async function saveEmployee(supabase: SupabaseClient, input: { id: string | null; name: string; pin: string; active: boolean }): Promise<string> {
+  return check<string>(await supabase.rpc('save_employee', { p_id: input.id, p_name: input.name, p_pin: input.pin || null, p_active: input.active }))
 }
 
 export async function registerBatch(
