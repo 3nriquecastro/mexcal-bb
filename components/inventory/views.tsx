@@ -4,14 +4,14 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   ArrowDownLeft, ArrowRight, ArrowUpRight, ArrowLeftRight, Boxes, ChefHat, CircleCheck, CirclePause, CircleX, Power, PowerOff, Inbox, Lock, PackageX, Pencil, Plus, Save, Tags, Store as StoreIcon,
-  Trash2, TriangleAlert, Wallet, Layers, X, BarChart3, Gauge, LineChart, Scale, TrendingDown, type LucideIcon,
+  Trash2, TriangleAlert, Wallet, Layers, X, BarChart3, Gauge, KeyRound, LineChart, Scale, TrendingDown, type LucideIcon,
 } from 'lucide-react'
-import { deleteRow, upsertRow } from './data'
+import { deleteRow, saveEmployee, upsertRow } from './data'
 import {
   batchStatus, normalizeTag, formatContainer, formatCompactCurrency, formatCurrency, formatDay, formatShortDay, formatMovementTime, isLowStock, movementDetail, movementMeta, productStatus, toDateInput,
 } from './format'
 import type { Mutate } from './modals'
-import { MOVEMENT_TYPES, type Category, type Movement, type Product, type ProductionBatch, type StockFilter, type Store, type Tag } from './types'
+import { MOVEMENT_TYPES, type Category, type Employee, type Movement, type Product, type ProductionBatch, type StockFilter, type Store, type Tag } from './types'
 
 type CommonProps = {
   products: Product[]
@@ -252,12 +252,12 @@ function MovementList({ movements, productsById, storeNames }: Pick<CommonProps,
               </strong>
               <span className="muted d-only">{movementDetail(movement, productName(movement, productsById), storeNames.get(movement.store_id) ?? '—')}</span>
               <span className="muted m-only">
-                {[meta.label, storeNames.get(movement.store_id), movement.comment, movement.tags.join(' '), movement.created_by_email?.split('@')[0]].filter(Boolean).join(' · ')}
+                {[meta.label, storeNames.get(movement.store_id), movement.comment, movement.tags.join(' '), movement.employee_name ?? movement.created_by_email?.split('@')[0]].filter(Boolean).join(' · ')}
               </span>
             </div>
             <div className="movement-meta">
               <time dateTime={movement.created_at}>{formatMovementTime(movement.created_at)}</time>
-              {movement.created_by_email && <span className="muted">{movement.created_by_email}</span>}
+              {movement.employee_name ? <strong className="signed-by">{movement.employee_name}</strong> : movement.created_by_email && <span className="muted">{movement.created_by_email}</span>}
             </div>
           </li>
         )
@@ -453,8 +453,8 @@ export function ProductionView({
                     <tr key={batch.id}>
                       <td className="c-main">
                         <strong>{productsById.get(batch.product_id)?.name ?? 'Producto eliminado'}</strong>
-                        {(batch.tags.length > 0 || batch.created_by_email) && (
-                          <span className="muted">{[batch.tags.join(' '), batch.created_by_email].filter(Boolean).join(' · ')}</span>
+                        {(batch.tags.length > 0 || batch.employee_name || batch.created_by_email) && (
+                          <span className="muted">{[batch.tags.join(' '), batch.employee_name ?? batch.created_by_email].filter(Boolean).join(' · ')}</span>
                         )}
                       </td>
                       <td className="c-store">{storeNames.get(batch.store_id) ?? '—'}</td>
@@ -1092,9 +1092,80 @@ function CategoriesSettings({ categories, supabase, mutate }: { categories: Cate
   )
 }
 
-export function SettingsView({ stores, tags, categories, supabase, mutate }: { stores: Store[]; tags: Tag[]; categories: Category[]; supabase: SupabaseClient; mutate: Mutate }) {
+function EmployeesSettings({ employees, supabase, mutate }: { employees: Employee[]; supabase: SupabaseClient; mutate: Mutate }) {
+  const empty = { id: null as string | null, name: '', pin: '' }
+  const [form, setForm] = useState(empty)
+  const [error, setError] = useState<string | null>(null)
+  const editing = employees.find((item) => item.id === form.id)
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    const name = form.name.trim().replace(/\s+/g, ' ')
+    if (!name) return setError('Escribe el nombre del empleado.')
+    if ((!editing || form.pin) && !/^\d{4}$/.test(form.pin)) return setError('El PIN debe tener exactamente 4 números.')
+    setError(null)
+    const failure = await mutate(() => saveEmployee(supabase, { id: form.id, name, pin: form.pin, active: editing?.active ?? true }), false)
+    if (failure) setError(failure)
+    else setForm(empty)
+  }
+
+  const toggle = (employee: Employee) => void mutate(() => saveEmployee(supabase, { id: employee.id, name: employee.name, pin: '', active: !employee.active }))
+  const remove = (employee: Employee) => {
+    if (window.confirm(`¿Eliminar a ${employee.name}? Sus registros anteriores conservan su nombre.`)) void mutate(() => deleteRow(supabase, 'employees', employee.id))
+  }
+
+  return (
+    <section className="panel">
+      <PanelHeader icon={KeyRound} title="Empleados" subtitle="Firman con su PIN de 4 números" />
+      <form className="inline-form" onSubmit={submit}>
+        <label>
+          {editing ? `Editar a ${editing.name}` : 'Nuevo empleado'}
+          <input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="Nombre" required />
+        </label>
+        <label className="pin-label">
+          {editing ? 'Nuevo PIN (opcional)' : 'PIN'}
+          <input
+            className="pin-input"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            autoComplete="off"
+            value={form.pin}
+            onChange={(event) => setForm((current) => ({ ...current, pin: event.target.value.replace(/\D/g, '').slice(0, 4) }))}
+            placeholder={editing ? 'Igual' : 'PIN'}
+            aria-label={editing ? 'Nuevo PIN, déjalo vacío para conservarlo' : 'PIN de 4 números'}
+            required={!editing}
+          />
+        </label>
+        <FormButtons editing={Boolean(editing)} onCancel={() => { setForm(empty); setError(null) }} />
+      </form>
+      {error && <p className="form-error inline-error" role="alert">{error}</p>}
+      {employees.length ? (
+        <ul className="simple-list">
+          {employees.map((employee) => (
+            <li key={employee.id} className={employee.active ? undefined : 'is-inactive'}>
+              <span>
+                {employee.name}
+                {!employee.active && <small className="muted"> · desactivado</small>}
+              </span>
+              <span className="row-actions">
+                <IconAction icon={employee.active ? PowerOff : Power} label={employee.active ? `Desactivar a ${employee.name}` : `Activar a ${employee.name}`} onClick={() => toggle(employee)} />
+                <IconAction icon={Pencil} label={`Editar a ${employee.name} o cambiar su PIN`} onClick={() => { setForm({ id: employee.id, name: employee.name, pin: '' }); setError(null) }} />
+                <IconAction icon={Trash2} label={`Eliminar a ${employee.name}`} onClick={() => remove(employee)} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty text="Sin empleados: los registros no piden PIN." />
+      )}
+    </section>
+  )
+}
+
+export function SettingsView({ stores, employees, tags, categories, supabase, mutate }: { stores: Store[]; employees: Employee[]; tags: Tag[]; categories: Category[]; supabase: SupabaseClient; mutate: Mutate }) {
   return (
     <div className="two-columns">
+      <EmployeesSettings employees={employees} supabase={supabase} mutate={mutate} />
       <CategoriesSettings categories={categories} supabase={supabase} mutate={mutate} />
       <EditableList
         icon={StoreIcon}

@@ -23,11 +23,14 @@ export type Movement = {
   comment: string | null
   tags: string[]
   created_by_email: string | null
+  /** Empleado que firmó con su PIN. */
+  employee_name?: string | null
   created_at: string
 }
 
 export type Tag = { id: string; name: string }
 export type Category = { id: string; name: string; is_production: boolean }
+export type Employee = { id: string; name: string; active: boolean }
 
 export type Container = 'bac' | 'medio_bac' | 'cubeta'
 
@@ -41,6 +44,7 @@ export type ProductionBatch = {
   consume_by: string
   tags: string[]
   created_by_email: string | null
+  employee_name?: string | null
   created_at: string
 }
 
@@ -62,6 +66,7 @@ export type InventoryData = {
   tags: Tag[]
   categories: Category[]
   batches: ProductionBatch[]
+  employees: Employee[]
 }
 
 export const ALL_STORES = 'all'

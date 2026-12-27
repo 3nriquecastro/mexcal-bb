@@ -38,7 +38,7 @@ type Section = (typeof SECTIONS)[number]['label']
 const MOBILE_TABS: Section[] = ['Resumen', 'Inventario', 'Movimientos', 'Producción']
 const MORE_SECTIONS = SECTIONS.filter((section) => !MOBILE_TABS.includes(section.label)).map((section) => section.label)
 
-const EMPTY_DATA: InventoryData = { stores: [], products: [], movements: [], tags: [], categories: [], batches: [] }
+const EMPTY_DATA: InventoryData = { stores: [], products: [], movements: [], tags: [], categories: [], batches: [], employees: [] }
 
 export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const router = useRouter()
@@ -203,6 +203,9 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
     () => (tagFilter === ALL_TAGS ? visibleMovements : visibleMovements.filter((movement) => movement.tags.includes(tagFilter))),
     [visibleMovements, tagFilter],
   )
+  // Con empleados activos, el colaborador firma cada registro con su PIN; para el administrador es opcional.
+  const activeEmployees = useMemo(() => data.employees.filter((item) => item.active), [data.employees])
+  const requirePin = !isAdmin && activeEmployees.length > 0
   const lowStockCount = storeProducts.filter(isLowStock).length
 
   const go = (section: Section) => {
@@ -280,7 +283,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
       case 'Productos':
         return <ProductsView {...common} {...adminActions} title="Catálogo" />
       case 'Configuración':
-        return <SettingsView stores={data.stores} tags={data.tags} categories={data.categories} supabase={supabase} mutate={mutate} />
+        return <SettingsView stores={data.stores} employees={data.employees} tags={data.tags} categories={data.categories} supabase={supabase} mutate={mutate} />
     }
   }
 
@@ -511,6 +514,8 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           stores={data.stores}
           tags={data.tags}
           canCreateTags={isAdmin}
+          employees={activeEmployees}
+          requirePin={requirePin}
           initialStore={store}
           initialProduct={movementModal}
           onCreateProduct={isAdmin ? () => openProductFrom('movement') : undefined}
@@ -525,6 +530,8 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           storeNames={storeNames}
           tags={data.tags}
           canCreateTags={isAdmin}
+          employees={activeEmployees}
+          requirePin={requirePin}
           initialStore={store}
           supabase={supabase}
           mutate={mutate}
