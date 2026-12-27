@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState, type FocusEvent, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ArrowDownToLine, ArrowUpFromLine, Check, Minus, Plus, Save, X, type LucideIcon } from 'lucide-react'
-import { findOrCreateCategory, insertRow, registerBatch, registerMovement, upsertRow } from './data'
+import { ArrowDownToLine, ArrowUpFromLine, Check, KeyRound, Minus, Plus, Save, UserCheck, X, type LucideIcon } from 'lucide-react'
+import { findOrCreateCategory, insertRow, registerBatch, registerMovement, translateError, upsertRow, verifyEmployeePin } from './data'
 import { normalizeTag, toDateInput } from './format'
 import {
   ALL_STORES, CONTAINERS, MOVEMENT_TYPES,
-  type Category, type Container, type MovementType, type Product, type Store, type Tag,
+  type Category, type Container, type Employee, type MovementType, type Product, type Store, type Tag,
 } from './types'
 
 /** Ejecuta una mutación y recarga los datos. Devuelve el mensaje de error o null. */
@@ -155,6 +155,109 @@ const TYPE_ICONS: Record<MovementType, LucideIcon> = {
   ajuste: Minus,
 }
 
+export type Signer = { id: string; name: string; token: string }
+
+/** Firma con PIN: el empleado elige su nombre y escribe su PIN de 4 números; se comprueba en el servidor. */
+function EmployeeSign({ employees, required, supabase, signer, onChange }: {
+  employees: Employee[]
+  required: boolean
+  supabase: SupabaseClient
+  signer: Signer | null
+  onChange: (signer: Signer | null) => void
+}) {
+  const [employeeId, setEmployeeId] = useState('')
+  const [pin, setPin] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+  const pinRef = useRef<HTMLInputElement>(null)
+  const focusPin = () => setTimeout(() => pinRef.current?.focus(), 0)
+
+  const choose = (id: string) => {
+    setEmployeeId(id)
+    setPin('')
+    setError(null)
+    onChange(null)
+    if (id) focusPin()
+  }
+
+  const verify = async (digits: string) => {
+    setChecking(true)
+    try {
+      const token = await verifyEmployeePin(supabase, employeeId, digits)
+      setError(null)
+      onChange({ id: employeeId, name: employees.find((item) => item.id === employeeId)?.name ?? '', token })
+    } catch (err) {
+      setError(translateError(err instanceof Error ? err.message : 'No se pudo comprobar el PIN.'))
+      setPin('')
+      focusPin()
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  const typePin = (value: string) => {
+    const digits = value.replace(/\D/g, '').slice(0, 4)
+    setPin(digits)
+    setError(null)
+    // Se comprueba solo al escribir el cuarto número, sin botón extra.
+    if (digits.length === 4) void verify(digits)
+  }
+
+  if (signer) {
+    return (
+      <div className="employee-sign signed">
+        <UserCheck aria-hidden size={20} />
+        <span>
+          Registra <strong>{signer.name}</strong>
+        </span>
+        <button type="button" className="link-action" onClick={() => choose('')}>
+          Cambiar
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <fieldset className="employee-sign">
+      <legend>
+        <KeyRound aria-hidden size={16} />
+        ¿Quién registra?{required ? '' : ' (opcional)'}
+      </legend>
+      <div className="employee-row">
+        <select value={employeeId} onChange={(event) => choose(event.target.value)} aria-label="Tu nombre">
+          <option value="">Elige tu nombre</option>
+          {employees.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+        {employeeId && (
+          <input
+            ref={pinRef}
+            className="pin-input"
+            type="password"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            autoComplete="off"
+            placeholder="PIN"
+            aria-label="Tu PIN de 4 números"
+            value={pin}
+            onChange={(event) => typePin(event.target.value)}
+            onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
+            readOnly={checking}
+          />
+        )}
+      </div>
+      {error ? (
+        <small className="field-hint field-error" role="alert">{error}</small>
+      ) : (
+        employeeId && <small className="field-hint">{checking ? 'Comprobando…' : 'Escribe tu PIN de 4 números.'}</small>
+      )}
+    </fieldset>
+  )
+}
+
 const NEW_PRODUCT = '__new_product__'
 
 /** Enlace común a los formularios de movimiento y producción para dar de alta un producto que no existe. */
@@ -168,8 +271,12 @@ function CreateProductLink({ onClick }: { onClick: () => void }) {
 }
 
 export function MovementModal({
-  products, stores, tags, canCreateTags, initialStore, initialProduct, onCreateProduct, supabase, mutate, onClose,
+  products, stores, tags, canCreateTags, employees, requirePin, initialStore, initialProduct, onCreateProduct, supabase, mutate, onClose,
 }: {
+  /** Empleados activos que firman con PIN. */
+  employees: Employee[]
+  /** Colaborador con empleados dados de alta: no puede guardar sin PIN. */
+  requirePin: boolean
   /** Producto preseleccionado (por ejemplo, recién creado). */
   initialProduct?: string
   /** Solo administrador: abre el alta de producto desde este formulario. */
@@ -194,6 +301,7 @@ export function MovementModal({
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
+  const [signer, setSigner] = useState<Signer | null>(null)
   const product = available.find((item) => item.id === productId)
   const direction = MOVEMENT_TYPES.find((item) => item.value === type)?.direction
 
@@ -209,13 +317,15 @@ export function MovementModal({
     if (!product) return setError('Selecciona un producto de la sucursal.')
     if (!Number.isInteger(amount) || amount <= 0) return setError('La cantidad debe ser un número entero positivo.')
     if (direction === 'out' && amount > product.stock) return setError(`La cantidad supera las existencias disponibles (${product.stock}).`)
+    if (requirePin && !signer) return setError('Elige tu nombre y escribe tu PIN.')
     setError(null)
     setSaving(true)
     const failure = await mutate(
-      () => registerMovement(supabase, { productId: product.id, type, quantity: amount, comment, tags: selectedTags }),
+      () => registerMovement(supabase, { productId: product.id, type, quantity: amount, comment, tags: selectedTags, employeeToken: signer?.token }),
       false,
     )
     setSaving(false)
+    if (failure && /PIN/.test(failure)) setSigner(null)
     if (failure) setError(failure)
     else onClose()
   }
@@ -244,7 +354,7 @@ export function MovementModal({
           {!available.length && <option value="">No hay productos en esta sucursal</option>}
           {available.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.name} · {item.stock} uds.
+              {item.name} · {item.stock} uds.{item.active ? '' : ' · inactivo'}
             </option>
           ))}
           {onCreateProduct && <option value={NEW_PRODUCT}>+ Nuevo producto…</option>}
@@ -279,6 +389,7 @@ export function MovementModal({
         <input value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Motivo de la operación" maxLength={300} />
       </label>
       <TagPicker tags={tags} selected={selectedTags} onChange={setSelectedTags} canCreate={canCreateTags} supabase={supabase} mutate={mutate} />
+      {employees.length > 0 && <EmployeeSign employees={employees} required={requirePin} supabase={supabase} signer={signer} onChange={(next) => { setSigner(next); if (next) setError(null) }} />}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>
@@ -321,6 +432,7 @@ export function ProductModal({
     price: product ? String(product.unit_price) : '',
     store: product?.store_id ?? defaultStore ?? '',
   })
+  const [active, setActive] = useState(product?.active ?? true)
   const [newCategory, setNewCategory] = useState({ name: '', isProduction: preferProduction })
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -347,6 +459,8 @@ export function ProductModal({
       // La categoría nueva se crea en el mismo paso; si ya existía con ese nombre, se reutiliza.
       const categoryId = creatingCategory ? await findOrCreateCategory(supabase, categoryName, newCategory.isProduction) : form.category
       const values: Record<string, unknown> = { name, category_id: categoryId, min_stock: min, unit_price: price, store_id: form.store }
+      // Solo se envía si cambia, para no depender de la migración 0006 al editar otros datos.
+      if (active !== (product?.active ?? true)) values.active = active
       // Las existencias de un producto existente solo cambian mediante movimientos (queda historial).
       if (product) await upsertRow(supabase, 'products', values, product.id)
       else createdId = await insertRow(supabase, 'products', { ...values, stock })
@@ -413,10 +527,15 @@ export function ProductModal({
           <input type="number" inputMode="numeric" min="0" step="1" placeholder="0" value={form.min} onChange={set('min')} />
         </label>
         <label>
-          Precio (MXN)
+          Precio (€)
           <input type="number" inputMode="decimal" min="0" step="0.01" placeholder="0" value={form.price} onChange={set('price')} />
         </label>
       </div>
+      <label className="checkbox toggle-field">
+        <input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />
+        Activo
+        <small className="field-hint">Desactívalo en productos de temporada: siguen en el inventario pero no aparecen en las alertas.</small>
+      </label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>
@@ -433,8 +552,10 @@ export function ProductModal({
 }
 
 export function BatchModal({
-  products, storeNames, tags, canCreateTags, initialStore, initialProduct, onCreateProduct, supabase, mutate, onClose,
+  products, storeNames, tags, canCreateTags, employees, requirePin, initialStore, initialProduct, onCreateProduct, supabase, mutate, onClose,
 }: {
+  employees: Employee[]
+  requirePin: boolean
   /** Solo administrador: abre el alta de un producto de producción (y su categoría) desde este formulario. */
   onCreateProduct?: () => void
   /** Productos de categorías de producción. */
@@ -457,6 +578,7 @@ export function BatchModal({
   const [container, setContainer] = useState<Container>('bac')
   const [preparedOn, setPreparedOn] = useState(today)
   const [consumeBy, setConsumeBy] = useState(today)
+  const [signer, setSigner] = useState<Signer | null>(null)
   const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -473,10 +595,15 @@ export function BatchModal({
     if (!Number.isInteger(amount) || amount <= 0) return setError('La cantidad debe ser un número entero positivo.')
     if (!preparedOn || !consumeBy) return setError('Indica la fecha de preparación y la de consumo.')
     if (consumeBy < preparedOn) return setError('La fecha de consumo no puede ser anterior a la de preparación.')
+    if (requirePin && !signer) return setError('Elige tu nombre y escribe tu PIN.')
     setError(null)
     setSaving(true)
-    const failure = await mutate(() => registerBatch(supabase, { productId, quantity: amount, container, preparedOn, consumeBy, tags: selectedTags }), false)
+    const failure = await mutate(
+      () => registerBatch(supabase, { productId, quantity: amount, container, preparedOn, consumeBy, tags: selectedTags, employeeToken: signer?.token }),
+      false,
+    )
     setSaving(false)
+    if (failure && /PIN/.test(failure)) setSigner(null)
     if (failure) setError(failure)
     else onClose()
   }
@@ -496,6 +623,7 @@ export function BatchModal({
           {options.map((product) => (
             <option key={product.id} value={product.id}>
               {product.name}
+              {product.active ? '' : ' · inactivo'}
               {initialStore === ALL_STORES ? ` · ${storeNames.get(product.store_id) ?? ''}` : ''}
             </option>
           ))}
@@ -534,6 +662,7 @@ export function BatchModal({
         </label>
       </div>
       <TagPicker tags={tags} selected={selectedTags} onChange={setSelectedTags} canCreate={canCreateTags} supabase={supabase} mutate={mutate} />
+      {employees.length > 0 && <EmployeeSign employees={employees} required={requirePin} supabase={supabase} signer={signer} onChange={(next) => { setSigner(next); if (next) setError(null) }} />}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-secondary" onClick={onClose}>

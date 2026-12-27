@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Check, ChefHat, LogOut, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { SECTION_ICONS } from './icons'
 import { createClient } from '@/lib/supabase/client'
-import { deleteRow, loadInventory, translateError } from './data'
+import { deleteRow, loadInventory, translateError, upsertRow } from './data'
 import { isLowStock, matchesStockFilter } from './format'
 import { BatchModal, MovementModal, ProductModal, type Mutate } from './modals'
 import { AnalyticsView, BlockedView, Dashboard, MovementsView, ProductionView, ProductsView, SettingsView } from './views'
@@ -27,6 +27,7 @@ const STOCK_FILTERS: { value: StockFilter; label: string }[] = [
   { value: 'ok', label: 'Disponible' },
   { value: 'low', label: 'Stock bajo' },
   { value: 'out', label: 'Agotado' },
+  { value: 'off', label: 'Inactivos' },
 ]
 const ALL_CATEGORIES = 'all'
 const ALL_TAGS = 'all'
@@ -37,7 +38,7 @@ type Section = (typeof SECTIONS)[number]['label']
 const MOBILE_TABS: Section[] = ['Resumen', 'Inventario', 'Movimientos', 'Producción']
 const MORE_SECTIONS = SECTIONS.filter((section) => !MOBILE_TABS.includes(section.label)).map((section) => section.label)
 
-const EMPTY_DATA: InventoryData = { stores: [], products: [], movements: [], tags: [], categories: [], batches: [] }
+const EMPTY_DATA: InventoryData = { stores: [], products: [], movements: [], tags: [], categories: [], batches: [], employees: [] }
 
 export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const router = useRouter()
@@ -165,12 +166,15 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   )
   const filteredProducts = useMemo(() => {
     const term = search.trim().toLowerCase()
-    return storeProducts.filter(
-      (product) =>
-        (categoryFilter === ALL_CATEGORIES || product.category_id === categoryFilter) &&
-        matchesStockFilter(product, stockFilter) &&
-        (!term || `${product.name} ${categoryNames.get(product.category_id ?? '') ?? ''}`.toLowerCase().includes(term)),
-    )
+    return storeProducts
+      .filter(
+        (product) =>
+          (categoryFilter === ALL_CATEGORIES || product.category_id === categoryFilter) &&
+          matchesStockFilter(product, stockFilter) &&
+          (!term || `${product.name} ${categoryNames.get(product.category_id ?? '') ?? ''}`.toLowerCase().includes(term)),
+      )
+      // Los inactivos (fuera de temporada) van al final.
+      .sort((a, b) => Number(b.active) - Number(a.active))
   }, [storeProducts, search, categoryNames, categoryFilter, stockFilter])
   const productionProducts = useMemo(() => data.products.filter((product) => productionCategories.has(product.category_id ?? '')), [data.products, productionCategories])
   const storeProductionProducts = useMemo(
@@ -199,6 +203,9 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
     () => (tagFilter === ALL_TAGS ? visibleMovements : visibleMovements.filter((movement) => movement.tags.includes(tagFilter))),
     [visibleMovements, tagFilter],
   )
+  // Con empleados activos, el colaborador firma cada registro con su PIN; para el administrador es opcional.
+  const activeEmployees = useMemo(() => data.employees.filter((item) => item.active), [data.employees])
+  const requirePin = !isAdmin && activeEmployees.length > 0
   const lowStockCount = storeProducts.filter(isLowStock).length
 
   const go = (section: Section) => {
@@ -236,8 +243,13 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
     void mutate(() => deleteRow(supabase, 'products', product.id))
   }
 
+  /** Activa o desactiva un producto de temporada sin abrir el formulario. */
+  const toggleActive = (product: Product) => {
+    void mutate(() => upsertRow(supabase, 'products', { active: !product.active }, product.id))
+  }
+
   const common = { products: filteredProducts, movements: visibleMovements, productsById, storeNames, categoryNames }
-  const adminActions = isAdmin ? { onEdit: (product: Product) => setProductModal({ product }), onDelete: deleteProduct } : {}
+  const adminActions = isAdmin ? { onEdit: (product: Product) => setProductModal({ product }), onDelete: deleteProduct, onToggleActive: toggleActive } : {}
 
   const renderSection = () => {
     if (blocked) return <BlockedView key={visit} />
@@ -267,11 +279,11 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           />
         )
       case 'Análisis':
-        return <AnalyticsView {...common} />
+        return <AnalyticsView {...common} products={storeProducts} categories={data.categories} />
       case 'Productos':
         return <ProductsView {...common} {...adminActions} title="Catálogo" />
       case 'Configuración':
-        return <SettingsView stores={data.stores} tags={data.tags} categories={data.categories} supabase={supabase} mutate={mutate} />
+        return <SettingsView stores={data.stores} employees={data.employees} tags={data.tags} categories={data.categories} supabase={supabase} mutate={mutate} />
     }
   }
 
@@ -502,6 +514,8 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           stores={data.stores}
           tags={data.tags}
           canCreateTags={isAdmin}
+          employees={activeEmployees}
+          requirePin={requirePin}
           initialStore={store}
           initialProduct={movementModal}
           onCreateProduct={isAdmin ? () => openProductFrom('movement') : undefined}
@@ -516,6 +530,8 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           storeNames={storeNames}
           tags={data.tags}
           canCreateTags={isAdmin}
+          employees={activeEmployees}
+          requirePin={requirePin}
           initialStore={store}
           supabase={supabase}
           mutate={mutate}

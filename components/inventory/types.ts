@@ -10,6 +10,8 @@ export type Product = {
   min_stock: number
   unit_price: number
   store_id: string
+  /** Falso en productos de temporada fuera de temporada: no cuentan en las alertas. */
+  active: boolean
 }
 
 export type Movement = {
@@ -21,11 +23,14 @@ export type Movement = {
   comment: string | null
   tags: string[]
   created_by_email: string | null
+  /** Empleado que firmó con su PIN. */
+  employee_name?: string | null
   created_at: string
 }
 
 export type Tag = { id: string; name: string }
 export type Category = { id: string; name: string; is_production: boolean }
+export type Employee = { id: string; name: string; active: boolean }
 
 export type Container = 'bac' | 'medio_bac' | 'cubeta'
 
@@ -39,6 +44,7 @@ export type ProductionBatch = {
   consume_by: string
   tags: string[]
   created_by_email: string | null
+  employee_name?: string | null
   created_at: string
 }
 
@@ -48,7 +54,7 @@ export const CONTAINERS: { value: Container; singular: string; plural: string }[
   { value: 'cubeta', singular: 'cubeta', plural: 'cubetas' },
 ]
 
-export type StockFilter = 'all' | 'ok' | 'low' | 'out'
+export type StockFilter = 'all' | 'ok' | 'low' | 'out' | 'off'
 
 export type Role = 'admin' | 'operador'
 export type CurrentUser = { email: string; name: string; role: Role }
@@ -60,6 +66,7 @@ export type InventoryData = {
   tags: Tag[]
   categories: Category[]
   batches: ProductionBatch[]
+  employees: Employee[]
 }
 
 export const ALL_STORES = 'all'
