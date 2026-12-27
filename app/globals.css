@@ -400,6 +400,7 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
     padding: 8px 8px calc(12px + env(safe-area-inset-bottom));
     border-radius: 14px 14px 0 0; background: var(--white);
   }
+  .sheet-logo { display: block; width: 120px; height: auto; margin: 4px auto 12px; }
   .sheet-item { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; border: 0; border-radius: var(--radius); background: none; text-align: left; font-size: 16px; }
   .sheet-item.active { background: var(--black); color: var(--white); font-weight: 600; }
   .sheet-user { display: flex; flex-direction: column; margin-top: 8px; padding: 12px 16px; border-top: 1px solid var(--gray-300); font-size: 13px; overflow-wrap: anywhere; }
