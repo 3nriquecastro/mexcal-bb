@@ -510,6 +510,8 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
       {moreOpen && (
         <div className="sheet-backdrop" onClick={() => setMoreOpen(false)}>
           <div className="sheet" role="dialog" aria-modal="true" aria-label="Más opciones" onClick={(event) => event.stopPropagation()}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="sheet-logo" src="/logo-negro.png" alt="Mexcal" width={381} height={212} />
             {MORE_SECTIONS.map((label) => {
               const Icon = SECTION_ICONS[label]
               return (

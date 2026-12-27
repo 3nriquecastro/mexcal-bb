@@ -8,8 +8,7 @@ Cuando tengas la licencia, copia aquí los archivos con estos nombres exactos
 |---|---|
 | Títulos (1.ª opción) | `vienna-woodtype-rough.woff2` |
 | Títulos (2.ª opción) | `weekend-tabloid-jnl.woff2` |
-| Subtítulos (1.ª opción) | `chalkella-regular.woff2` |
-| Subtítulos (2.ª opción) | `wayside-colorado-fill.woff2` |
 
 Si solo tienes .ttf u .otf, conviértelos a .woff2 (por ejemplo con cualquier convertidor de fuentes web).
-Mientras no estén, se usan League Gothic (títulos) y Patrick Hand (subtítulos), que son libres.
+Mientras no estén, los títulos usan League Gothic, que es libre.
+Los subtítulos usan Amatic SC (libre, de Google Fonts) y no necesitan archivos.

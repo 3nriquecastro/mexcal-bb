@@ -55,7 +55,7 @@ export function Dashboard({ products, movements, productsById, storeNames, categ
 
       <div className="stack">
         <section className="panel">
-          <PanelHeader icon={TriangleAlert} title="Por reponer" subtitle="Debajo del mínimo" action={<LinkAction label="Ver inventario" onClick={() => go('Inventario')} />} />
+          <PanelHeader icon={TriangleAlert} title="Por reponer" subtitle="Bajo el mínimo" action={<LinkAction label="Ver inventario" onClick={() => go('Inventario')} />} />
           {lowStock.length ? (
             <ProductTable products={lowStock} storeNames={storeNames} categoryNames={categoryNames} />
           ) : (
