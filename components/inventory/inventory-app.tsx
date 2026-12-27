@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, ChefHat, LogOut, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-react'
+import { Check, ChefHat, LogOut, MoreHorizontal, Plus, RefreshCw, Search, TriangleAlert, X } from 'lucide-react'
 import { SECTION_ICONS } from './icons'
 import { createClient } from '@/lib/supabase/client'
 import { deleteRow, loadInventory, translateError, upsertRow } from './data'
-import { isLowStock, matchesStockFilter } from './format'
+import { isLowStock, matchesStockFilter, signedBy } from './format'
 import { BatchModal, MovementModal, ProductModal, type Mutate } from './modals'
 import { AnalyticsView, BlockedView, Dashboard, MovementsView, ProductionView, ProductsView, SettingsView } from './views'
 import { ALL_STORES, type CurrentUser, type InventoryData, type Product, type ProductionBatch, type StockFilter } from './types'
@@ -30,7 +30,7 @@ const STOCK_FILTERS: { value: StockFilter; label: string }[] = [
   { value: 'off', label: 'Inactivos' },
 ]
 const ALL_CATEGORIES = 'all'
-const ALL_TAGS = 'all'
+const ALL_EMPLOYEES = 'all'
 
 type Section = (typeof SECTIONS)[number]['label']
 
@@ -38,7 +38,7 @@ type Section = (typeof SECTIONS)[number]['label']
 const MOBILE_TABS: Section[] = ['Resumen', 'Inventario', 'Movimientos', 'Producción']
 const MORE_SECTIONS = SECTIONS.filter((section) => !MOBILE_TABS.includes(section.label)).map((section) => section.label)
 
-const EMPTY_DATA: InventoryData = { stores: [], products: [], movements: [], tags: [], categories: [], batches: [], employees: [] }
+const EMPTY_DATA: InventoryData = { stores: [], products: [], movements: [], categories: [], batches: [], employees: [] }
 
 export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const router = useRouter()
@@ -54,7 +54,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<string>(ALL_CATEGORIES)
   const [stockFilter, setStockFilter] = useState<StockFilter>('all')
-  const [tagFilter, setTagFilter] = useState<string>(ALL_TAGS)
+  const [employeeFilter, setEmployeeFilter] = useState<string>(ALL_EMPLOYEES)
   const [visit, setVisit] = useState(0)
   // null = cerrado; '' = sin producto preseleccionado; id = producto elegido desde la lista.
   const [batchModal, setBatchModal] = useState<string | null>(null)
@@ -184,28 +184,32 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
   const visibleBatches = useMemo(
     () =>
       data.batches.filter(
-        (batch) => (store === ALL_STORES || batch.store_id === store) && (tagFilter === ALL_TAGS || batch.tags.includes(tagFilter)),
+        (batch) => (store === ALL_STORES || batch.store_id === store) && (employeeFilter === ALL_EMPLOYEES || signedBy(batch) === employeeFilter),
       ),
-    [data.batches, store, tagFilter],
+    [data.batches, store, employeeFilter],
   )
   const visibleMovements = useMemo(
     () => data.movements.filter((movement) => store === ALL_STORES || movement.store_id === store),
     [data.movements, store],
   )
-  // Incluye etiquetas ya borradas que siguen en el historial, para no perder la trazabilidad.
-  const tagOptions = useMemo(() => {
-    const names = new Set(data.tags.map((item) => item.name))
-    for (const movement of data.movements) movement.tags.forEach((name) => names.add(name))
-    for (const batch of data.batches) batch.tags.forEach((name) => names.add(name))
+  // Incluye empleados ya eliminados que siguen en el historial, para no perder la trazabilidad.
+  const employeeOptions = useMemo(() => {
+    const names = new Set(data.employees.map((item) => item.name))
+    for (const record of [...data.movements, ...data.batches]) {
+      const name = signedBy(record)
+      if (name) names.add(name)
+    }
     return [...names].sort((a, b) => a.localeCompare(b, 'es'))
-  }, [data.tags, data.movements, data.batches])
-  const taggedMovements = useMemo(
-    () => (tagFilter === ALL_TAGS ? visibleMovements : visibleMovements.filter((movement) => movement.tags.includes(tagFilter))),
-    [visibleMovements, tagFilter],
+  }, [data.employees, data.movements, data.batches])
+  const employeeMovements = useMemo(
+    () => (employeeFilter === ALL_EMPLOYEES ? visibleMovements : visibleMovements.filter((movement) => signedBy(movement) === employeeFilter)),
+    [visibleMovements, employeeFilter],
   )
   // Con empleados activos, el colaborador firma cada registro con su PIN; para el administrador es opcional.
   const activeEmployees = useMemo(() => data.employees.filter((item) => item.active), [data.employees])
   const requirePin = !isAdmin && activeEmployees.length > 0
+  // Aviso para el administrador: empleados que aún no pueden firmar.
+  const missingPin = isAdmin ? activeEmployees.filter((item) => !item.has_pin).length : 0
   const lowStockCount = storeProducts.filter(isLowStock).length
 
   const go = (section: Section) => {
@@ -260,7 +264,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
       case 'Inventario':
         return <ProductsView {...common} title="Existencias" />
       case 'Movimientos':
-        return <MovementsView {...common} movements={taggedMovements} />
+        return <MovementsView {...common} movements={employeeMovements} />
       case 'Producción':
         return (
           <ProductionView
@@ -283,23 +287,23 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
       case 'Productos':
         return <ProductsView {...common} {...adminActions} title="Catálogo" />
       case 'Configuración':
-        return <SettingsView stores={data.stores} employees={data.employees} tags={data.tags} categories={data.categories} supabase={supabase} mutate={mutate} />
+        return <SettingsView stores={data.stores} employees={data.employees} categories={data.categories} supabase={supabase} mutate={mutate} />
     }
   }
 
   const showStoreFilter = !blocked && active !== 'Configuración'
   const showProductFilters = !blocked && (active === 'Inventario' || active === 'Productos')
-  const showTagFilter = !blocked && (active === 'Movimientos' || active === 'Producción')
+  const showEmployeeFilter = !blocked && (active === 'Movimientos' || active === 'Producción')
   // Filtros activos entre los visibles en la sección actual.
   const activeFilters =
     Number(showStoreFilter && store !== ALL_STORES) +
-    Number(showTagFilter && tagFilter !== ALL_TAGS) +
+    Number(showEmployeeFilter && employeeFilter !== ALL_EMPLOYEES) +
     Number(showProductFilters && categoryFilter !== ALL_CATEGORIES) +
     Number(showProductFilters && stockFilter !== 'all') +
     Number(showProductFilters && search.trim() !== '')
   const clearFilters = () => {
     if (showStoreFilter) setStore(ALL_STORES)
-    if (showTagFilter) setTagFilter(ALL_TAGS)
+    if (showEmployeeFilter) setEmployeeFilter(ALL_EMPLOYEES)
     if (showProductFilters) {
       setCategoryFilter(ALL_CATEGORIES)
       setStockFilter('all')
@@ -334,6 +338,11 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
                 {label === 'Inventario' && lowStockCount > 0 && (
                   <span className="nav-count" aria-label={`${lowStockCount} con stock bajo`}>
                     {lowStockCount}
+                  </span>
+                )}
+                {label === 'Configuración' && missingPin > 0 && (
+                  <span className="nav-count" aria-label={`${missingPin} empleados sin PIN`}>
+                    {missingPin}
                   </span>
                 )}
               </button>
@@ -382,7 +391,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           )}
         </header>
 
-        {(showProductFilters || showTagFilter) && (
+        {(showProductFilters || showEmployeeFilter) && (
           <div className="toolbar">
             {showProductFilters && (
               <label className="search-field">
@@ -390,10 +399,10 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
                 <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar" aria-label="Buscar productos" />
               </label>
             )}
-            {showTagFilter && (
-              <select aria-label="Etiqueta" className={`filter-select ${tagFilter !== ALL_TAGS ? 'is-active' : ''}`} value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}>
-                <option value={ALL_TAGS}>Etiquetas</option>
-                {tagOptions.map((name) => (
+            {showEmployeeFilter && (
+              <select aria-label="Empleado" className={`filter-select ${employeeFilter !== ALL_EMPLOYEES ? 'is-active' : ''}`} value={employeeFilter} onChange={(event) => setEmployeeFilter(event.target.value)}>
+                <option value={ALL_EMPLOYEES}>Empleados</option>
+                {employeeOptions.map((name) => (
                   <option key={name} value={name}>
                     {name}
                   </option>
@@ -459,6 +468,18 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
           </div>
         )}
 
+        {!loading && missingPin > 0 && active === 'Resumen' && (
+          <div className="notice notice-warning" role="status">
+            <span>
+              <TriangleAlert aria-hidden size={18} />
+              {missingPin === 1 ? '1 empleado no tiene PIN y no puede firmar.' : `${missingPin} empleados no tienen PIN y no pueden firmar.`}
+            </span>
+            <button className="link-button" onClick={() => go('Configuración')}>
+              Asignar PIN
+            </button>
+          </div>
+        )}
+
         {renderSection()}
       </main>
 
@@ -481,6 +502,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
         >
           <MoreHorizontal aria-hidden />
           <span>Más</span>
+          {missingPin > 0 && <span className="nav-dot" aria-label={`${missingPin} empleados sin PIN`} />}
         </button>
       </nav>
 
@@ -493,6 +515,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
                 <button key={label} className={`sheet-item ${active === label ? 'active' : ''}`} onClick={() => go(label)}>
                   <Icon aria-hidden size={20} />
                   {label}
+                  {label === 'Configuración' && missingPin > 0 && <span className="nav-count sheet-count">{missingPin} sin PIN</span>}
                 </button>
               )
             })}
@@ -512,8 +535,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
         <MovementModal
           products={data.products}
           stores={data.stores}
-          tags={data.tags}
-          canCreateTags={isAdmin}
+          isAdmin={isAdmin}
           employees={activeEmployees}
           requirePin={requirePin}
           initialStore={store}
@@ -528,8 +550,7 @@ export function InventoryApp({ currentUser }: { currentUser: CurrentUser }) {
         <BatchModal
           products={productionProducts}
           storeNames={storeNames}
-          tags={data.tags}
-          canCreateTags={isAdmin}
+          isAdmin={isAdmin}
           employees={activeEmployees}
           requirePin={requirePin}
           initialStore={store}

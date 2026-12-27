@@ -291,6 +291,19 @@ tr.is-inactive td.c-stock { font-weight: 400; color: var(--gray-600); }
 .field-hint.field-error, .field-error { color: var(--red); font-weight: 600; }
 .signed-by { display: block; font-weight: 600; }
 
+.notice-warning { border-color: var(--orange); background: var(--orange-soft); color: var(--orange); font-weight: 600; }
+.notice-warning > span { display: inline-flex; align-items: center; gap: 8px; }
+.notice-warning .link-button { color: var(--black); }
+.sheet-count { margin-left: auto; }
+.tag-option.no-pin { border-style: dashed; border-color: var(--orange); }
+.tag-option.no-pin svg { color: var(--orange); }
+.tag-option.no-pin.selected svg { color: var(--white); }
+.employee-sign .tag-options { margin: 0; }
+.employee-row { flex-wrap: wrap; align-items: center; }
+.employee-row > input:not(.pin-input) { flex: 1 1 140px; min-width: 0; }
+.employee-row-label { flex: 1 1 auto; font-size: 13px; font-weight: 600; }
+.employee-sign .inline-link { align-self: flex-start; }
+
 /* Acceso restringido */
 .blocked { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 50vh; padding: 32px 16px; border: 1px solid var(--black); border-radius: 8px; background: var(--black); color: var(--white); text-align: center; }
 .blocked svg { color: #bdbdbd; }
@@ -336,13 +349,8 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .choice-entrada.selected { border-color: var(--green); background: var(--green); }
 .choice-salida.selected { border-color: var(--red); background: var(--red); }
 .choice-ajuste.selected { border-color: var(--orange); background: var(--orange); }
-.tag-field { margin: 0; padding: 12px; border: 1px solid var(--gray-300); border-radius: var(--radius); display: flex; flex-direction: column; gap: 8px; }
-.tag-field legend { padding: 0 4px; font-size: 13px; font-weight: 600; }
-.tag-field small { color: var(--gray-600); font-size: 12px; }
 .tag-options { display: flex; flex-wrap: wrap; gap: 6px; }
 .tag-option { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--gray-300); border-radius: 999px; background: var(--white); font-size: 13px; }
-.tag-create { display: flex; gap: 8px; }
-.tag-create input { flex: 1; min-width: 0; }
 .tag-option.selected { border-color: var(--black); background: var(--black); color: var(--white); }
 
 /* Móvil */

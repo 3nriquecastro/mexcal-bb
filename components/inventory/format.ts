@@ -40,7 +40,7 @@ export function movementDetail(movement: Movement, productName: string, storeNam
   return [
     `${productName} · ${movement.quantity} unidades · ${storeName}`,
     movement.comment,
-    movement.tags.length ? movement.tags.join(' ') : null,
+    signedBy(movement),
   ]
     .filter(Boolean)
     .join(' · ')
@@ -74,8 +74,17 @@ export function batchStatus(consumeBy: string) {
   return { label: 'Vigente', tone: 'ok' }
 }
 
-/** Convierte texto libre en una etiqueta válida: "Recibe Juan" → "@recibe-juan". */
-export function normalizeTag(value: string) {
-  const name = value.trim().replace(/^@+/, '').replace(/[\s@]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').toLowerCase()
-  return name ? `@${name}` : ''
+/** Nombre a partir de una etiqueta antigua: "@recibe-juan" → "Recibe Juan" (igual que la migración 0008). */
+export function tagToName(tag: string) {
+  return tag
+    .replace(/^@+/, '')
+    .replace(/[-_]+/g, ' ')
+    .trim()
+    .toLocaleLowerCase('es')
+    .replace(/(^|\s)\S/g, (letter) => letter.toLocaleUpperCase('es'))
+}
+
+/** Empleado de un movimiento o lote; los registros anteriores a los PIN usan su primera etiqueta. */
+export function signedBy(record: { employee_name?: string | null; tags: string[] }) {
+  return record.employee_name ?? (record.tags[0] ? tagToName(record.tags[0]) : null)
 }

@@ -1,17 +1,17 @@
 'use client'
 
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  ArrowDownLeft, ArrowRight, ArrowUpRight, ArrowLeftRight, Boxes, ChefHat, CircleCheck, CirclePause, CircleX, Power, PowerOff, Inbox, Lock, PackageX, Pencil, Plus, Save, Tags, Store as StoreIcon,
+  ArrowDownLeft, ArrowRight, ArrowUpRight, ArrowLeftRight, Boxes, ChefHat, CircleCheck, CirclePause, CircleX, Power, PowerOff, Inbox, Lock, PackageX, Pencil, Plus, Save, Store as StoreIcon,
   Trash2, TriangleAlert, Wallet, Layers, X, BarChart3, Gauge, KeyRound, LineChart, Scale, TrendingDown, type LucideIcon,
 } from 'lucide-react'
 import { deleteRow, saveEmployee, upsertRow } from './data'
 import {
-  batchStatus, normalizeTag, formatContainer, formatCompactCurrency, formatCurrency, formatDay, formatShortDay, formatMovementTime, isLowStock, movementDetail, movementMeta, productStatus, toDateInput,
+  batchStatus, formatContainer, formatCompactCurrency, formatCurrency, formatDay, formatShortDay, formatMovementTime, isLowStock, movementDetail, movementMeta, productStatus, signedBy, toDateInput,
 } from './format'
 import type { Mutate } from './modals'
-import { MOVEMENT_TYPES, type Category, type Employee, type Movement, type Product, type ProductionBatch, type StockFilter, type Store, type Tag } from './types'
+import { MOVEMENT_TYPES, type Category, type Employee, type Movement, type Product, type ProductionBatch, type StockFilter, type Store } from './types'
 
 type CommonProps = {
   products: Product[]
@@ -252,12 +252,12 @@ function MovementList({ movements, productsById, storeNames }: Pick<CommonProps,
               </strong>
               <span className="muted d-only">{movementDetail(movement, productName(movement, productsById), storeNames.get(movement.store_id) ?? '—')}</span>
               <span className="muted m-only">
-                {[meta.label, storeNames.get(movement.store_id), movement.comment, movement.tags.join(' '), movement.employee_name ?? movement.created_by_email?.split('@')[0]].filter(Boolean).join(' · ')}
+                {[meta.label, storeNames.get(movement.store_id), movement.comment, signedBy(movement) ?? movement.created_by_email?.split('@')[0]].filter(Boolean).join(' · ')}
               </span>
             </div>
             <div className="movement-meta">
               <time dateTime={movement.created_at}>{formatMovementTime(movement.created_at)}</time>
-              {movement.employee_name ? <strong className="signed-by">{movement.employee_name}</strong> : movement.created_by_email && <span className="muted">{movement.created_by_email}</span>}
+              {signedBy(movement) ? <strong className="signed-by">{signedBy(movement)}</strong> : movement.created_by_email && <span className="muted">{movement.created_by_email}</span>}
             </div>
           </li>
         )
@@ -453,8 +453,8 @@ export function ProductionView({
                     <tr key={batch.id}>
                       <td className="c-main">
                         <strong>{productsById.get(batch.product_id)?.name ?? 'Producto eliminado'}</strong>
-                        {(batch.tags.length > 0 || batch.employee_name || batch.created_by_email) && (
-                          <span className="muted">{[batch.tags.join(' '), batch.employee_name ?? batch.created_by_email].filter(Boolean).join(' · ')}</span>
+                        {(signedBy(batch) || batch.created_by_email) && (
+                          <span className="muted">{signedBy(batch) ?? batch.created_by_email}</span>
                         )}
                       </td>
                       <td className="c-store">{storeNames.get(batch.store_id) ?? '—'}</td>
@@ -1097,12 +1097,21 @@ function EmployeesSettings({ employees, supabase, mutate }: { employees: Employe
   const [form, setForm] = useState(empty)
   const [error, setError] = useState<string | null>(null)
   const editing = employees.find((item) => item.id === form.id)
+  const missing = employees.filter((item) => item.active && !item.has_pin).length
+  const pinRef = useRef<HTMLInputElement>(null)
+  const edit = (employee: Employee) => {
+    setForm({ id: employee.id, name: employee.name, pin: '' })
+    setError(null)
+    // Sin PIN: el cursor va directo al PIN que falta.
+    setTimeout(() => (employee.has_pin ? undefined : pinRef.current?.focus()), 0)
+  }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const name = form.name.trim().replace(/\s+/g, ' ')
     if (!name) return setError('Escribe el nombre del empleado.')
-    if ((!editing || form.pin) && !/^\d{4}$/.test(form.pin)) return setError('El PIN debe tener exactamente 4 números.')
+    // PIN obligatorio al dar de alta y para quien aún no tiene; al editar a alguien con PIN, vacío lo conserva.
+    if ((!editing || !editing.has_pin || form.pin) && !/^\d{4}$/.test(form.pin)) return setError('El PIN debe tener exactamente 4 números.')
     setError(null)
     const failure = await mutate(() => saveEmployee(supabase, { id: form.id, name, pin: form.pin, active: editing?.active ?? true }), false)
     if (failure) setError(failure)
@@ -1116,24 +1125,30 @@ function EmployeesSettings({ employees, supabase, mutate }: { employees: Employe
 
   return (
     <section className="panel">
-      <PanelHeader icon={KeyRound} title="Empleados" subtitle="Firman con su PIN de 4 números" />
+      <PanelHeader
+        icon={KeyRound}
+        title="Empleados"
+        subtitle="Firman con su PIN de 4 números"
+        action={missing > 0 ? <StatusBadge tone="low" label={`${missing} sin PIN`} short={`${missing} sin PIN`} /> : undefined}
+      />
       <form className="inline-form" onSubmit={submit}>
         <label>
           {editing ? `Editar a ${editing.name}` : 'Nuevo empleado'}
           <input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="Nombre" required />
         </label>
         <label className="pin-label">
-          {editing ? 'Nuevo PIN (opcional)' : 'PIN'}
+          {editing?.has_pin ? 'Nuevo PIN (opcional)' : 'PIN'}
           <input
+            ref={pinRef}
             className="pin-input"
             inputMode="numeric"
             pattern="[0-9]*"
             autoComplete="off"
             value={form.pin}
             onChange={(event) => setForm((current) => ({ ...current, pin: event.target.value.replace(/\D/g, '').slice(0, 4) }))}
-            placeholder={editing ? 'Igual' : 'PIN'}
-            aria-label={editing ? 'Nuevo PIN, déjalo vacío para conservarlo' : 'PIN de 4 números'}
-            required={!editing}
+            placeholder={editing?.has_pin ? 'Igual' : 'PIN'}
+            aria-label={editing?.has_pin ? 'Nuevo PIN, déjalo vacío para conservarlo' : 'PIN de 4 números'}
+            required={!editing?.has_pin}
           />
         </label>
         <FormButtons editing={Boolean(editing)} onCancel={() => { setForm(empty); setError(null) }} />
@@ -1146,10 +1161,17 @@ function EmployeesSettings({ employees, supabase, mutate }: { employees: Employe
               <span>
                 {employee.name}
                 {!employee.active && <small className="muted"> · desactivado</small>}
+                {employee.active && !employee.has_pin && <small className="field-warning"> · sin PIN</small>}
               </span>
               <span className="row-actions">
+                {!employee.has_pin && (
+                  <button type="button" className="button button-secondary button-small" onClick={() => edit(employee)}>
+                    <KeyRound aria-hidden size={16} />
+                    Asignar PIN
+                  </button>
+                )}
                 <IconAction icon={employee.active ? PowerOff : Power} label={employee.active ? `Desactivar a ${employee.name}` : `Activar a ${employee.name}`} onClick={() => toggle(employee)} />
-                <IconAction icon={Pencil} label={`Editar a ${employee.name} o cambiar su PIN`} onClick={() => { setForm({ id: employee.id, name: employee.name, pin: '' }); setError(null) }} />
+                {employee.has_pin && <IconAction icon={Pencil} label={`Editar a ${employee.name} o cambiar su PIN`} onClick={() => edit(employee)} />}
                 <IconAction icon={Trash2} label={`Eliminar a ${employee.name}`} onClick={() => remove(employee)} />
               </span>
             </li>
@@ -1162,7 +1184,7 @@ function EmployeesSettings({ employees, supabase, mutate }: { employees: Employe
   )
 }
 
-export function SettingsView({ stores, employees, tags, categories, supabase, mutate }: { stores: Store[]; employees: Employee[]; tags: Tag[]; categories: Category[]; supabase: SupabaseClient; mutate: Mutate }) {
+export function SettingsView({ stores, employees, categories, supabase, mutate }: { stores: Store[]; employees: Employee[]; categories: Category[]; supabase: SupabaseClient; mutate: Mutate }) {
   return (
     <div className="two-columns">
       <EmployeesSettings employees={employees} supabase={supabase} mutate={mutate} />
@@ -1178,19 +1200,6 @@ export function SettingsView({ stores, employees, tags, categories, supabase, mu
         onSave={(name, id) => mutate(() => upsertRow(supabase, 'stores', { name }, id))}
         onDelete={(store) => {
           if (window.confirm(`¿Eliminar la sucursal ${store.name}?`)) void mutate(() => deleteRow(supabase, 'stores', store.id))
-        }}
-      />
-      <EditableList
-        icon={Tags}
-        title="Etiquetas"
-        description="Clasifican los movimientos. Los movimientos anteriores conservan su etiqueta."
-        inputLabel="Etiqueta"
-        placeholder="Ej. merma"
-        items={tags}
-        normalize={normalizeTag}
-        onSave={(name, id) => mutate(() => upsertRow(supabase, 'tags', { name }, id))}
-        onDelete={(tag) => {
-          if (window.confirm(`¿Eliminar ${tag.name}? Dejará de aparecer en nuevos movimientos.`)) void mutate(() => deleteRow(supabase, 'tags', tag.id))
         }}
       />
     </div>
